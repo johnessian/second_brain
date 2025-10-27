@@ -281,21 +281,73 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
         }
     };
 
-    // Function to copy transcript to clipboard
+    // Helper function to format time for SRT (convert seconds to HH:MM:SS,mmm)
+    const formatSRTTime = (seconds) => {
+        const totalSeconds = parseFloat(seconds);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const secs = Math.floor(totalSeconds % 60);
+        const millis = Math.round((totalSeconds % 1) * 1000);
+
+        return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(millis).padStart(3, '0')}`;
+    };
+
+    // Helper function to convert transcript to SRT format
+    const convertToSRT = () => {
+        if (!conversation.transcript_segments) return '';
+
+        const sortedSegments = [...conversation.transcript_segments]
+            .sort((a, b) => parseFloat(a.start_time) - parseFloat(b.start_time));
+
+        return sortedSegments
+            .map((segment, index) => {
+                const startTime = formatSRTTime(segment.start_time);
+                const endTime = formatSRTTime(segment.end_time);
+                const speakerName = getSpeakerName(segment.speaker_id);
+
+                return `${index + 1}\n${startTime} --> ${endTime}\n${speakerName}: ${segment.text}\n`;
+            })
+            .join('\n');
+    };
+
+    // Function to copy transcript to clipboard in SRT format
     const copyTranscript = () => {
         if (!conversation.transcript_segments) return;
-        
-        const transcript = conversation.transcript_segments
-            .sort((a, b) => parseFloat(a.start_time) - parseFloat(b.start_time))
-            .map(segment => `${getSpeakerName(segment.speaker_id)}: ${segment.text}`)
-            .join('\n\n');
-        
-        navigator.clipboard.writeText(transcript)
-            .then(() => alert('Transcript copied to clipboard!'))
+
+        const srtContent = convertToSRT();
+
+        navigator.clipboard.writeText(srtContent)
+            .then(() => alert('Transcript copied to clipboard in SRT format!'))
             .catch(err => {
                 console.error('Failed to copy transcript:', err);
                 alert('Failed to copy transcript.');
             });
+    };
+
+    // Function to download transcript as SRT file
+    const downloadTranscript = () => {
+        if (!conversation.transcript_segments) return;
+
+        const srtContent = convertToSRT();
+
+        // Sanitize filename (remove special characters)
+        const sanitizedTitle = conversation.title
+            .replace(/[^a-z0-9]/gi, '_')
+            .replace(/_+/g, '_')
+            .substring(0, 100); // Limit length
+
+        const filename = `${sanitizedTitle}.srt.txt`;
+
+        // Create blob and download
+        const blob = new Blob([srtContent], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     };
 
     // Function to handle speaker name click
@@ -468,12 +520,20 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
             
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3>Transcript</h3>
-                <button 
-                    onClick={copyTranscript} 
-                    style={{ ...buttonStyle, backgroundColor: '#6c757d' }}
-                >
-                    Copy Transcript
-                </button>
+                <div>
+                    <button
+                        onClick={copyTranscript}
+                        style={{ ...buttonStyle, backgroundColor: '#6c757d' }}
+                    >
+                        Copy Transcript
+                    </button>
+                    <button
+                        onClick={downloadTranscript}
+                        style={{ ...buttonStyle, backgroundColor: '#6c757d' }}
+                    >
+                        Download Transcript
+                    </button>
+                </div>
             </div>
             
             {conversation.transcript_segments && conversation.transcript_segments.length > 0 ? (
