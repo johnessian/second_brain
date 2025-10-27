@@ -1,0 +1,144 @@
+from pydantic import BaseModel
+import datetime
+from typing import Optional, List
+
+# --- Tag Schemas ---
+class TagBase(BaseModel):
+    name: str
+
+class TagCreate(TagBase):
+    name: str
+    parent_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+class TagUpdate(BaseModel):
+    name: Optional[str] = None
+    parent_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+class Tag(TagBase):
+    id: int
+    parent_id: Optional[int] = None
+    is_special: bool
+
+    class Config:
+        from_attributes = True # Changed from orm_mode = True for Pydantic v2
+
+# --- Speaker Schemas ---
+class SpeakerBase(BaseModel):
+    original_name: str
+    friendly_name: Optional[str] = None
+
+class SpeakerCreate(SpeakerBase):
+    pass
+
+class Speaker(SpeakerBase):
+    id: int
+    conversation_id: int
+
+    class Config:
+        from_attributes = True
+
+# --- Transcript Segment Schemas ---
+class TranscriptSegmentBase(BaseModel):
+    text: str
+    start_time: str
+    end_time: str
+
+class TranscriptSegmentCreate(TranscriptSegmentBase):
+    speaker_original_name: str # Use original name during creation before speaker linking
+
+class TranscriptSegment(TranscriptSegmentBase):
+    id: int
+    speaker_id: int
+    conversation_id: int
+
+    class Config:
+        from_attributes = True
+
+# --- Segment Reassignment Schema ---
+class SegmentReassign(BaseModel):
+    """Schema for reassigning a transcript segment to a different speaker"""
+    speaker_id: int
+
+# --- Tag assignment schemas
+class TagAssignment(BaseModel):
+    tag_ids: list[int]
+
+class TagAssignmentRequest(BaseModel):
+    tag_names: list[str]  # for dynamic assignment/creation from UI
+
+class TagAssignmentResponse(BaseModel):
+    conversation_id: int
+    tags: list[Tag]
+
+# --- Conversation Schemas ---
+class ConversationBase(BaseModel):
+    title: Optional[str] = None
+    original_filename: Optional[str] = None
+    file_path: Optional[str] = None
+
+class ConversationCreate(ConversationBase):
+    # Used when creating initially, maybe just from filename
+    pass
+
+class ConversationUpdate(BaseModel):
+    title: Optional[str] = None
+    summary: Optional[str] = None
+    # Add fields for updating tags, speakers etc. later
+
+class Conversation(ConversationBase):
+    id: int
+    summary: Optional[str] = None
+    created_at: datetime.datetime
+    speakers: List[Speaker] = []
+    transcript_segments: List[TranscriptSegment] = []
+    tags: List[Tag] = []
+
+    class Config:
+        from_attributes = True
+
+class ConversationWithTags(ConversationBase):
+    id: int
+    tags: list[Tag]
+    class Config:
+        from_attributes = True
+
+# Specific response for upload
+class ConversationUploadResponse(BaseModel):
+    id: int
+    title: Optional[str] = None
+    original_filename: Optional[str]
+    file_path: Optional[str]
+
+    class Config:
+        from_attributes = True
+
+# Speaker renaming request
+class SpeakerRenameRequest(BaseModel):
+    original_name: str
+    friendly_name: str
+
+# Speaker merge request
+class SpeakerMergeRequest(BaseModel):
+    target_speaker_id: int
+
+# Audio URL Upload schema
+class AudioUrlUpload(BaseModel):
+    url: str
+    language: Optional[str] = None
+
+# YouTube URL Upload schema
+class YouTubeUrlUpload(BaseModel):
+    url: str
+    language: Optional[str] = None
+
+# Delete Response schema
+class DeleteResponse(BaseModel):
+    """Response model for delete operations"""
+    success: bool
+    message: str

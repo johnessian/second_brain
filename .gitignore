@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+backend/venv/
+.venv
+ENV/
+env/
+
+# Environment variables (contains secrets)
+backend/.env
+
+# Database files (local data)
+*.db
+*.db.bak
+*.sqlite3
+
+# Uploaded files (local data)
+backend/uploads/
+
+# IDEs and editors
+.idea/
+.vscode/
+*.swp
+
+# Node
+node_modules/
+dist/
+build/
+.npm
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# React build artifacts
+frontend/build/
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Migration cache
+backend/migrations/__pycache__/
+backend/migrations/versions/__pycache__/

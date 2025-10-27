@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+torch
+torchvision
+torchaudio
+librosa
+# Add python-dotenv
+python-dotenv
+sqlalchemy
+python-multipart
+# WhisperX, OpenAI, ChromaDB etc. will be added later
+git+https://github.com/m-bain/whisperx.git
+# Add other core AI/ML dependencies below
+openai
+# Add Vector DB (e.g., chromadb) later
