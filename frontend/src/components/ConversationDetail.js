@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import SpeakerManagement from './SpeakerManagement';
+import DateTimeModal from './DateTimeModal';
 import axios from 'axios';
 import ReactMarkdown from 'react-markdown';
 
@@ -181,7 +182,10 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
     const [showReassignDropdown, setShowReassignDropdown] = useState(null);
     const [hoveredDropdownItem, setHoveredDropdownItem] = useState(null);
     const [isProcessing, setIsProcessing] = useState(false);
-    
+    const [showDateTimeModal, setShowDateTimeModal] = useState(false);
+    const [isSavingToGDrive, setIsSavingToGDrive] = useState(false);
+    const [gdriveSaveMessage, setGdriveSaveMessage] = useState('');
+
     const segmentRefs = useRef({});
     const transcriptContainerRef = useRef(null);
     const dropdownRef = useRef(null);
@@ -348,6 +352,79 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
+    };
+
+    // Function to parse date and time from filename
+    const parseDateTimeFromFilename = (filename) => {
+        if (!filename) return { date: '', time: '' };
+
+        // Pattern 1: YYYY-MM-DD HH_MM_SS at start (e.g., "2025-04-08 12_59_18 Title.mp3")
+        const pattern1 = /^(\d{4}-\d{2}-\d{2})\s+(\d{2})_(\d{2})_\d{2}/;
+        const match1 = filename.match(pattern1);
+        if (match1) {
+            return {
+                date: match1[1],  // YYYY-MM-DD
+                time: `${match1[2]}:${match1[3]}`  // HH:MM
+            };
+        }
+
+        // Pattern 2: YYYY-MM-DD HH_MM_SS at end (e.g., "Title - 2025-04-17 18_05_00.mp3")
+        const pattern2 = /(\d{4}-\d{2}-\d{2})\s+(\d{2})_(\d{2})_\d{2}/;
+        const match2 = filename.match(pattern2);
+        if (match2) {
+            return {
+                date: match2[1],  // YYYY-MM-DD
+                time: `${match2[2]}:${match2[3]}`  // HH:MM
+            };
+        }
+
+        // No date/time found
+        return { date: '', time: '' };
+    };
+
+    // Handler for opening the Google Drive save modal
+    const handleSaveToGDriveClick = () => {
+        const { date, time } = parseDateTimeFromFilename(conversation.original_filename);
+        setShowDateTimeModal(true);
+        setGdriveSaveMessage('');  // Clear any previous messages
+        // The DateTimeModal will use these values as initial state
+    };
+
+    // Handler for submitting the Google Drive save
+    const handleSaveToGDriveSubmit = async ({ date, time }) => {
+        if (!conversation || !conversation.id) return;
+
+        setIsSavingToGDrive(true);
+        setGdriveSaveMessage('');
+
+        try {
+            const response = await axios.post(
+                `${API_BASE_URL}/conversations/${conversation.id}/save-to-gdrive`,
+                { date, time }
+            );
+
+            if (response.data.success) {
+                setGdriveSaveMessage(response.data.message || 'Successfully saved to Google Drive!');
+                setTimeout(() => {
+                    setShowDateTimeModal(false);
+                    setGdriveSaveMessage('');
+                }, 2000);  // Close modal after 2 seconds
+            } else {
+                setGdriveSaveMessage(response.data.message || 'Failed to save to Google Drive');
+            }
+        } catch (error) {
+            console.error('Error saving to Google Drive:', error);
+            const errorMessage = error.response?.data?.detail || error.message || 'Failed to save to Google Drive';
+            setGdriveSaveMessage(errorMessage);
+        } finally {
+            setIsSavingToGDrive(false);
+        }
+    };
+
+    // Handler for closing the modal
+    const handleDateTimeModalClose = () => {
+        setShowDateTimeModal(false);
+        setGdriveSaveMessage('');
     };
 
     // Function to handle speaker name click
@@ -533,6 +610,12 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
                     >
                         Download Transcript
                     </button>
+                    <button
+                        onClick={handleSaveToGDriveClick}
+                        style={{ ...buttonStyle, backgroundColor: '#28a745' }}
+                    >
+                        Save to GDrive
+                    </button>
                 </div>
             </div>
             
@@ -628,6 +711,33 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
                 </div>
             ) : (
                 <p>No transcript segments available for this conversation.</p>
+            )}
+
+            {/* Date/Time Modal for Google Drive Save */}
+            <DateTimeModal
+                isOpen={showDateTimeModal}
+                onClose={handleDateTimeModalClose}
+                onSubmit={handleSaveToGDriveSubmit}
+                initialDate={parseDateTimeFromFilename(conversation?.original_filename || '').date}
+                initialTime={parseDateTimeFromFilename(conversation?.original_filename || '').time}
+                isLoading={isSavingToGDrive}
+            />
+
+            {/* Show success/error message */}
+            {gdriveSaveMessage && (
+                <div style={{
+                    position: 'fixed',
+                    bottom: '20px',
+                    right: '20px',
+                    padding: '15px 20px',
+                    backgroundColor: gdriveSaveMessage.includes('Success') || gdriveSaveMessage.includes('success') ? '#28a745' : '#dc3545',
+                    color: 'white',
+                    borderRadius: '5px',
+                    boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
+                    zIndex: 1001
+                }}>
+                    {gdriveSaveMessage}
+                </div>
             )}
         </div>
     );

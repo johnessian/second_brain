@@ -13,3 +13,7 @@ git+https://github.com/m-bain/whisperx.git
 # Add other core AI/ML dependencies below
 openai
 # Add Vector DB (e.g., chromadb) later
+# Google Drive API
+google-api-python-client
+google-auth-httplib2
+google-auth-oauthlib

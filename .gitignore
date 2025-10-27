@@ -12,6 +12,12 @@ env/
 # Environment variables (contains secrets)
 backend/.env
 
+# Google Drive credentials (contains secrets)
+backend/google_credentials.json
+backend/google_token.json
+google_credentials.json
+google_token.json
+
 # Database files (local data)
 *.db
 *.db.bak

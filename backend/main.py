@@ -18,6 +18,7 @@ load_dotenv()
 from . import models, database, schemas
 from . import transcription
 from . import summarization
+from . import google_drive
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -1178,6 +1179,95 @@ def delete_conversation(
         db.rollback()
         logger.error(f"Error deleting conversation {conversation_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to delete conversation")
+
+@app.post("/conversations/{conversation_id}/save-to-gdrive", response_model=schemas.SaveToGoogleDriveResponse)
+def save_to_google_drive(
+    conversation_id: int,
+    request_data: schemas.SaveToGoogleDriveRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Save conversation transcript to Google Drive in SRT format.
+
+    Args:
+        conversation_id: The ID of the conversation
+        request_data: Date and time for the filename
+    """
+    # Get the conversation
+    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
+    if not db_conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Check if conversation has transcript segments
+    if not db_conversation.transcript_segments:
+        raise HTTPException(status_code=400, detail="Conversation has no transcript segments")
+
+    try:
+        # Helper to get speaker name
+        def get_speaker_name(speaker_id):
+            speaker = db.query(models.Speaker).filter(models.Speaker.id == speaker_id).first()
+            return speaker.friendly_name or speaker.original_name if speaker else "Unknown"
+
+        # Helper to format time for SRT
+        def format_srt_time(seconds):
+            total_seconds = float(seconds)
+            hours = int(total_seconds // 3600)
+            minutes = int((total_seconds % 3600) // 60)
+            secs = int(total_seconds % 60)
+            millis = int((total_seconds % 1) * 1000)
+            return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+        # Generate SRT content
+        sorted_segments = sorted(
+            db_conversation.transcript_segments,
+            key=lambda seg: float(seg.start_time)
+        )
+
+        srt_lines = []
+        for index, segment in enumerate(sorted_segments, 1):
+            start_time = format_srt_time(segment.start_time)
+            end_time = format_srt_time(segment.end_time)
+            speaker_name = get_speaker_name(segment.speaker_id)
+
+            srt_lines.append(f"{index}")
+            srt_lines.append(f"{start_time} --> {end_time}")
+            srt_lines.append(f"{speaker_name}: {segment.text}")
+            srt_lines.append("")  # Blank line between entries
+
+        srt_content = "\n".join(srt_lines)
+
+        # Sanitize conversation title for filename
+        title = db_conversation.title or "Untitled"
+        sanitized_title = title.replace(" ", "_").replace("/", "_").replace("\\", "_")
+        # Remove any other problematic characters
+        sanitized_title = "".join(c for c in sanitized_title if c.isalnum() or c in "_.:-")
+        sanitized_title = sanitized_title[:100]  # Limit length
+
+        # Generate filename: YYYY-MM-DD_HH:MM_Title.srt.txt
+        filename = f"{request_data.date}_{request_data.time}_{sanitized_title}.srt.txt"
+
+        # Upload to Google Drive
+        result = google_drive.upload_to_drive(filename, srt_content, mime_type='text/plain')
+
+        if result['success']:
+            logger.info(f"Successfully saved conversation {conversation_id} to Google Drive")
+            return schemas.SaveToGoogleDriveResponse(
+                success=True,
+                message=f"Successfully saved transcript to Google Drive as {filename}",
+                file_id=result.get('file_id'),
+                web_link=result.get('web_link')
+            )
+        else:
+            error_message = result.get('error', 'Unknown error')
+            logger.error(f"Failed to save conversation {conversation_id} to Google Drive: {error_message}")
+            return schemas.SaveToGoogleDriveResponse(
+                success=False,
+                message=f"Failed to save to Google Drive: {error_message}"
+            )
+
+    except Exception as e:
+        logger.error(f"Error saving conversation {conversation_id} to Google Drive: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to save to Google Drive: {str(e)}")
 
 if __name__ == "__main__":
     import uvicorn

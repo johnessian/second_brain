@@ -142,3 +142,17 @@ class DeleteResponse(BaseModel):
     """Response model for delete operations"""
     success: bool
     message: str
+
+# Google Drive Save Request schema
+class SaveToGoogleDriveRequest(BaseModel):
+    """Request model for saving transcript to Google Drive"""
+    date: str  # Format: YYYY-MM-DD
+    time: str  # Format: HH:MM
+
+# Google Drive Save Response schema
+class SaveToGoogleDriveResponse(BaseModel):
+    """Response model for Google Drive save operation"""
+    success: bool
+    message: str
+    file_id: Optional[str] = None
+    web_link: Optional[str] = None

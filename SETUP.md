@@ -92,6 +92,135 @@ npm start
    - Get key at: https://platform.openai.com/api-keys
    - Add to `backend/.env` as `OPENAI_API_KEY=your_key_here`
 
+### Google Drive Integration (Optional)
+
+The application can save transcripts directly to Google Drive. This section guides you through setting up Google Drive integration.
+
+#### Step 1: Create a Google Cloud Project
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Click on the project dropdown at the top and select **"New Project"**
+3. Enter a project name (e.g., "Transcriber App") and click **Create**
+4. Wait for the project to be created (this may take a few moments)
+5. Ensure your new project is selected in the project dropdown
+
+#### Step 2: Enable Google Drive API
+
+1. In your Google Cloud project, navigate to **APIs & Services** → **Library**
+2. Search for "Google Drive API"
+3. Click on "Google Drive API" from the results
+4. Click the **Enable** button
+5. Wait for the API to be enabled
+
+#### Step 3: Create OAuth 2.0 Credentials
+
+1. Navigate to **APIs & Services** → **Credentials**
+2. Click **Create Credentials** at the top
+3. Select **OAuth client ID**
+4. If prompted to configure the OAuth consent screen:
+   - Click **Configure Consent Screen**
+   - Select **External** user type (unless you have a Google Workspace)
+   - Click **Create**
+   - Fill in the required fields:
+     - App name: "Transcriber Application"
+     - User support email: your email
+     - Developer contact email: your email
+   - Click **Save and Continue**
+   - Skip the Scopes section (click **Save and Continue**)
+   - Skip the Test users section (click **Save and Continue**)
+   - Click **Back to Dashboard**
+5. Go back to **Credentials** and click **Create Credentials** → **OAuth client ID** again
+6. Select **Desktop app** as the application type
+7. Enter a name (e.g., "Transcriber Desktop Client")
+8. Click **Create**
+9. A dialog will appear with your client ID and secret - click **OK**
+10. Click the **Download** icon (⬇) next to your newly created OAuth 2.0 Client ID
+11. Save the downloaded JSON file
+
+#### Step 4: Configure the Application
+
+1. Rename the downloaded JSON file to `google_credentials.json`
+2. Move the file to the `backend/` directory:
+   ```bash
+   mv ~/Downloads/client_secret_*.json backend/google_credentials.json
+   ```
+3. The file paths are already configured in `backend/.env` (if you used `.env.example` as a template)
+
+#### Step 5: First-Time Authentication
+
+1. Start the application (backend and frontend)
+2. Open a conversation with transcripts
+3. Click the **"Save to GDrive"** button (green button next to Download Transcript)
+4. Enter or confirm the date and time
+5. Click **"Save to Google Drive"**
+6. A browser window will open automatically asking you to:
+   - Select your Google account
+   - Review the permissions (the app will request access to create and manage files in Google Drive)
+   - Click **Continue** or **Allow**
+7. If you see a warning that "Google hasn't verified this app":
+   - Click **"Advanced"**
+   - Click **"Go to Transcriber Application (unsafe)"**
+   - This is safe because it's your own app
+8. Grant the requested permissions
+9. The browser will show "The authentication flow has completed"
+10. Return to the application - the file should now be uploading
+
+#### Step 6: Verify Success
+
+1. Check the application for a success message
+2. Open [Google Drive](https://drive.google.com/)
+3. You should see a folder named **"Recordings"** containing your transcript file
+4. The filename will be in the format: `YYYY-MM-DD_HH:MM_ConversationTitle.srt.txt`
+
+#### Troubleshooting Google Drive Integration
+
+**"Credentials file not found" error:**
+- Ensure `google_credentials.json` is in the `backend/` directory
+- Check the file permissions: `chmod 644 backend/google_credentials.json`
+- Verify the path in `backend/.env` matches the actual location
+
+**Authentication window doesn't open:**
+- In WSL/headless environments, the browser may not open automatically (this is expected)
+- The OAuth URL will be printed in the backend console/logs - look for a line starting with "Please visit this URL"
+- Copy the entire URL from the logs and paste it into your browser manually
+- After authorizing, the browser will show "The authentication flow has completed" and you can close it
+
+**"Access denied" or permission errors:**
+- Make sure you completed the OAuth consent screen configuration
+- Verify that the Google Drive API is enabled in your project
+- Try deleting `backend/google_token.json` and authenticating again
+
+**"Token has expired" errors:**
+- The application should automatically refresh tokens
+- If issues persist, delete `backend/google_token.json` and re-authenticate
+- Check that your Google Cloud project hasn't been suspended
+
+**File not appearing in Google Drive:**
+- Check the backend logs for error messages
+- Verify you're signed in to the correct Google account
+- Look in the "Recordings" folder specifically
+- Check Google Drive trash/bin
+
+#### Re-authentication
+
+If you need to re-authenticate (e.g., to use a different Google account):
+
+1. Stop the application
+2. Delete the token file:
+   ```bash
+   rm backend/google_token.json
+   ```
+3. Restart the application
+4. Click "Save to GDrive" again and follow the authentication flow
+
+#### Security Notes
+
+- The `google_credentials.json` file contains your OAuth client ID and secret - keep it secure
+- The `google_token.json` file contains your access token - it's automatically excluded from git
+- Never commit these files to a public repository
+- The application only requests permission to manage files it creates (not access to your entire Drive)
+- You can revoke access anytime at: https://myaccount.google.com/permissions
+
 ### Database Setup
 
 The application uses SQLite by default. The database file will be created automatically on first run at:
@@ -180,5 +309,7 @@ After successful setup:
 3. Rename speakers for better readability
 4. Generate summaries for your conversations
 5. Organize conversations with hierarchical tags
+6. (Optional) Set up Google Drive integration to save transcripts automatically
+7. Use "Copy Transcript", "Download Transcript", or "Save to GDrive" buttons to export your transcripts in SRT format
 
 For more details, see [CLAUDE.md](CLAUDE.md) for architecture and development information.
