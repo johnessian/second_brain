@@ -1,0 +1,445 @@
+"""
+Conversation service for managing conversation CRUD and transcription.
+
+Handles conversation creation, transcription processing, title/summary generation,
+and integration with audio download sources (URL, YouTube).
+"""
+from sqlalchemy.orm import Session
+from typing import Optional, List
+from pathlib import Path
+import logging
+import aiohttp
+import uuid
+import yt_dlp
+
+from backend.models import Conversation, Speaker, TranscriptSegment
+from backend import transcription, summarization
+from backend.services.speaker_service import SpeakerService
+
+logger = logging.getLogger(__name__)
+
+
+class ConversationService:
+    """Business logic for conversation management."""
+
+    def __init__(self, db: Session):
+        """
+        Initialize ConversationService with database session.
+
+        Args:
+            db: SQLAlchemy database session
+        """
+        self.db = db
+        self.speaker_service = SpeakerService(db)
+
+    def get_by_id(self, conversation_id: int) -> Optional[Conversation]:
+        """
+        Get conversation with all relationships.
+
+        Args:
+            conversation_id: ID of the conversation
+
+        Returns:
+            Conversation object or None if not found
+        """
+        return self.db.query(Conversation).filter(
+            Conversation.id == conversation_id
+        ).first()
+
+    def get_all(self, skip: int = 0, limit: int = 100) -> List[Conversation]:
+        """
+        List all conversations with pagination.
+
+        Args:
+            skip: Number of records to skip
+            limit: Maximum number of records to return
+
+        Returns:
+            List of Conversation objects
+        """
+        return self.db.query(Conversation).order_by(
+            Conversation.created_at.desc()
+        ).offset(skip).limit(limit).all()
+
+    def create_conversation(
+        self,
+        title: str,
+        original_filename: str,
+        file_path: str
+    ) -> Conversation:
+        """
+        Create a new conversation record.
+
+        Args:
+            title: Conversation title
+            original_filename: Original filename of uploaded audio
+            file_path: Path to saved audio file
+
+        Returns:
+            Created Conversation object
+        """
+        conversation = Conversation(
+            title=title,
+            original_filename=original_filename,
+            file_path=file_path
+        )
+        self.db.add(conversation)
+        self.db.commit()
+        self.db.refresh(conversation)
+
+        logger.info(f"Created conversation {conversation.id}")
+        return conversation
+
+    def process_transcription(
+        self,
+        conversation: Conversation,
+        language: Optional[str] = None
+    ) -> bool:
+        """
+        Process transcription for a conversation.
+
+        Args:
+            conversation: Conversation object with file_path set
+            language: Optional language code (en, ro, cs)
+
+        Returns:
+            True if successful, False otherwise
+        """
+        logger.info(f"Starting transcription for conversation {conversation.id}")
+
+        # Ensure models are loaded
+        if transcription._whisper_model is None:
+            if not transcription.load_models():
+                logger.error("Failed to load transcription models")
+                return False
+
+        # Transcribe
+        result = transcription.transcribe_audio(
+            conversation.file_path,
+            language=language
+        )
+
+        if not result or not result.get("segments"):
+            logger.error(f"Transcription produced no segments for conversation {conversation.id}")
+            return False
+
+        # Process segments
+        speakers_cache = {}
+
+        for segment_data in result["segments"]:
+            speaker_name = segment_data.get("speaker", "UNKNOWN")
+
+            # Get or create speaker
+            speaker = self.speaker_service.get_or_create_speaker(
+                conversation.id,
+                speaker_name,
+                speakers_cache
+            )
+
+            # Create segment
+            segment = TranscriptSegment(
+                text=segment_data.get("text", "").strip(),
+                start_time=str(segment_data.get("start", "0.0")),
+                end_time=str(segment_data.get("end", "0.0")),
+                conversation_id=conversation.id,
+                speaker=speaker
+            )
+            self.db.add(segment)
+
+        self.db.commit()
+        logger.info(f"Saved {len(result['segments'])} segments for conversation {conversation.id}")
+
+        return True
+
+    def generate_title(self, conversation: Conversation) -> Optional[str]:
+        """
+        Generate AI title for conversation.
+
+        Args:
+            conversation: Conversation object
+
+        Returns:
+            Generated title or None if failed
+        """
+        transcript_text = self._get_transcript_text(conversation)
+
+        try:
+            title = summarization.generate_title(transcript_text)
+            if title and title.strip():
+                conversation.title = title
+                self.db.commit()
+                self.db.refresh(conversation)
+                logger.info(f"Generated title for conversation {conversation.id}: {title}")
+                return title
+        except Exception as e:
+            logger.error(f"Error generating title: {e}", exc_info=True)
+
+        return None
+
+    def generate_summary(self, conversation: Conversation) -> Optional[str]:
+        """
+        Generate AI summary for conversation.
+
+        Args:
+            conversation: Conversation object
+
+        Returns:
+            Generated summary or None if failed
+        """
+        if not conversation.transcript_segments:
+            logger.warning(f"Cannot summarize conversation {conversation.id} - no segments")
+            return None
+
+        transcript_text = self._get_transcript_text(conversation)
+
+        try:
+            summary = summarization.generate_summary(transcript_text)
+            if summary:
+                conversation.summary = summary
+                self.db.commit()
+                self.db.refresh(conversation)
+                logger.info(f"Generated summary for conversation {conversation.id}")
+                return summary
+        except Exception as e:
+            logger.error(f"Error generating summary: {e}", exc_info=True)
+
+        return None
+
+    def regenerate_transcription(
+        self,
+        conversation_id: int,
+        language: Optional[str] = None
+    ) -> Optional[Conversation]:
+        """
+        Regenerate transcription for existing conversation.
+
+        Args:
+            conversation_id: ID of the conversation
+            language: Optional language code
+
+        Returns:
+            Updated Conversation object or None if failed
+        """
+        conversation = self.get_by_id(conversation_id)
+
+        if not conversation:
+            return None
+
+        file_path = Path(conversation.file_path)
+        if not file_path.exists():
+            logger.error(f"Audio file not found: {file_path}")
+            return None
+
+        try:
+            # Delete existing segments and speakers
+            self.db.query(TranscriptSegment).filter(
+                TranscriptSegment.conversation_id == conversation_id
+            ).delete(synchronize_session=False)
+
+            self.db.query(Speaker).filter(
+                Speaker.conversation_id == conversation_id
+            ).delete(synchronize_session=False)
+
+            self.db.flush()
+
+            # Process new transcription
+            if not self.process_transcription(conversation, language):
+                self.db.rollback()
+                return None
+
+            # Generate new title
+            self.generate_title(conversation)
+
+            self.db.refresh(conversation)
+            return conversation
+
+        except Exception as e:
+            self.db.rollback()
+            logger.error(f"Error regenerating transcription: {e}", exc_info=True)
+            return None
+
+    async def download_from_url(
+        self,
+        url: str,
+        upload_directory: Path,
+        language: Optional[str] = None
+    ) -> Optional[Conversation]:
+        """
+        Download audio from URL and transcribe.
+
+        Args:
+            url: URL to download audio from
+            upload_directory: Directory to save audio file
+            language: Optional language code
+
+        Returns:
+            Created Conversation object or None if failed
+        """
+        filename = f"url_download_{uuid.uuid4()}.mp3"
+        file_location = upload_directory / filename
+
+        try:
+            # Download
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as response:
+                    if response.status != 200:
+                        logger.error(f"Failed to download from URL: HTTP {response.status}")
+                        return None
+
+                    with open(file_location, 'wb') as f:
+                        while True:
+                            chunk = await response.content.read(1024)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+
+            # Create conversation
+            conversation = self.create_conversation(
+                title="Untitled URL Audio",
+                original_filename=f"URL: {url[:50]}...",
+                file_path=str(file_location)
+            )
+
+            # Process transcription
+            if not self.process_transcription(conversation, language):
+                self.db.delete(conversation)
+                self.db.commit()
+                if file_location.exists():
+                    file_location.unlink()
+                return None
+
+            # Generate title
+            self.generate_title(conversation)
+
+            return conversation
+
+        except Exception as e:
+            logger.error(f"Error downloading from URL: {e}", exc_info=True)
+            if file_location.exists():
+                file_location.unlink()
+            return None
+
+    async def download_from_youtube(
+        self,
+        url: str,
+        upload_directory: Path,
+        language: Optional[str] = None
+    ) -> Optional[Conversation]:
+        """
+        Download YouTube video audio and transcribe.
+
+        Args:
+            url: YouTube video URL
+            upload_directory: Directory to save audio file
+            language: Optional language code
+
+        Returns:
+            Created Conversation object or None if failed
+        """
+        filename = f"youtube_{uuid.uuid4()}.mp3"
+        file_location = upload_directory / filename
+
+        try:
+            # Get video info
+            with yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True}) as ydl:
+                info = ydl.extract_info(url, download=False)
+                video_title = info.get('title', 'YouTube Video')
+
+            # Download audio
+            ydl_opts = {
+                'format': 'bestaudio/best',
+                'postprocessors': [{
+                    'key': 'FFmpegExtractAudio',
+                    'preferredcodec': 'mp3',
+                    'preferredquality': '192',
+                }],
+                'outtmpl': str(file_location).replace('.mp3', ''),
+                'quiet': True,
+                'no_warnings': True,
+            }
+
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.download([url])
+
+            file_location = Path(str(file_location).replace('.mp3', '') + '.mp3')
+
+            if not file_location.exists():
+                logger.error("YouTube download failed")
+                return None
+
+            # Create conversation
+            conversation = self.create_conversation(
+                title=f"YouTube: {video_title[:50]}",
+                original_filename=f"YouTube: {video_title[:50]}",
+                file_path=str(file_location)
+            )
+
+            # Process transcription
+            if not self.process_transcription(conversation, language):
+                self.db.delete(conversation)
+                self.db.commit()
+                if file_location.exists():
+                    file_location.unlink()
+                return None
+
+            # Generate title
+            self.generate_title(conversation)
+
+            return conversation
+
+        except Exception as e:
+            logger.error(f"Error downloading from YouTube: {e}", exc_info=True)
+            if file_location.exists():
+                file_location.unlink()
+            return None
+
+    def delete_conversation(self, conversation_id: int) -> bool:
+        """
+        Delete conversation and associated file.
+
+        Args:
+            conversation_id: ID of the conversation to delete
+
+        Returns:
+            True if deleted, False if not found
+        """
+        conversation = self.get_by_id(conversation_id)
+
+        if not conversation:
+            return False
+
+        # Get file path before deleting
+        file_path = conversation.file_path
+
+        # Delete from database (cascades to segments and speakers)
+        self.db.delete(conversation)
+        self.db.commit()
+
+        # Delete file
+        if file_path and Path(file_path).exists():
+            try:
+                Path(file_path).unlink()
+                logger.info(f"Deleted audio file: {file_path}")
+            except Exception as e:
+                logger.error(f"Error deleting file: {e}")
+
+        logger.info(f"Deleted conversation {conversation_id}")
+        return True
+
+    def _get_transcript_text(self, conversation: Conversation) -> str:
+        """
+        Helper to format transcript text.
+
+        Args:
+            conversation: Conversation object
+
+        Returns:
+            Formatted transcript text with speaker names
+        """
+        text = ""
+        for segment in conversation.transcript_segments:
+            speaker_name = "Unknown"
+            if segment.speaker:
+                speaker_name = segment.speaker.friendly_name or segment.speaker.original_name
+            text += f"{speaker_name}: {segment.text}\n"
+        return text
