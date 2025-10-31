@@ -347,139 +347,85 @@ def regenerate_summary(
 @app.get("/tags", response_model=List[schemas.Tag])
 def get_tags(db: Session = Depends(get_db)):
     """Return all tags with their data, including parent_id for tree construction."""
-    return db.query(models.Tag).all()
+    tag_service = TagService(db)
+    return tag_service.get_all()
 
 @app.post("/tags/", response_model=schemas.Tag)
 def create_tag(tag: schemas.TagCreate, db: Session = Depends(get_db)):
-    # Validate name: alphanumeric, dashes, underscores, no spaces
-    import re
-    if not re.match(r'^[A-Za-z0-9_-]+$', tag.name):
-        raise HTTPException(status_code=400, detail="Tag names must be alphanumeric, dashes or underscores, with no spaces.")
-    # Prevent creating Root or Uncategorized from API
-    if tag.name in ["Root", "Uncategorized"]:
-        raise HTTPException(status_code=400, detail="Cannot create special tags via API.")
-    # Find parent (default to Root if not specified)
-    if tag.parent_id is None:
-        root = db.query(models.Tag).filter(models.Tag.name == "Root", models.Tag.parent_id == None).first()
-        if not root:
-            raise HTTPException(status_code=500, detail="Root tag missing.")
-        tag.parent_id = root.id
-    db_tag = models.Tag(name=tag.name, parent_id=tag.parent_id)
-    db.add(db_tag)
-    try:
-        db.commit()
-        db.refresh(db_tag)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=409, detail="Tag with this name already exists at this level.")
-    return db_tag
+    """Create a new tag."""
+    tag_service = TagService(db)
+    new_tag = tag_service.create_tag(tag.name, tag.parent_id)
+
+    if not new_tag:
+        raise HTTPException(status_code=400, detail="Invalid tag name or tag already exists")
+
+    return new_tag
 
 @app.patch("/tags/{tag_id}", response_model=schemas.Tag)
 def update_tag(tag_id: int, tag: schemas.TagUpdate, db: Session = Depends(get_db)):
-    db_tag = db.query(models.Tag).get(tag_id)
-    if not db_tag:
-        raise HTTPException(status_code=404, detail="Tag not found.")
-    if db_tag.is_special:
-        raise HTTPException(status_code=400, detail="Cannot modify special tags.")
-    if tag.name:
-        import re
-        if not re.match(r'^[A-Za-z0-9_-]+$', tag.name):
-            raise HTTPException(status_code=400, detail="Tag names must be alphanumeric, dashes or underscores, with no spaces.")
-        db_tag.name = tag.name
-    if tag.parent_id is not None:
-        db_tag.parent_id = tag.parent_id
-    try:
-        db.commit()
-        db.refresh(db_tag)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=409, detail="Tag with this name already exists at this level.")
-    return db_tag
+    """Update a tag's name or parent."""
+    tag_service = TagService(db)
+    updated_tag = tag_service.update_tag(tag_id, tag.name, tag.parent_id)
+
+    if not updated_tag:
+        raise HTTPException(status_code=404, detail="Tag not found or cannot be modified")
+
+    return updated_tag
 
 @app.delete("/tags/{tag_id}")
 def delete_tag(tag_id: int, db: Session = Depends(get_db)):
-    db_tag = db.query(models.Tag).get(tag_id)
-    if not db_tag:
-        raise HTTPException(status_code=404, detail="Tag not found.")
-    if db_tag.is_special:
-        raise HTTPException(status_code=400, detail="Cannot delete special tags.")
-    if db_tag.children:
-        raise HTTPException(status_code=400, detail="Cannot delete tag with children. Move or delete children first.")
-    if db_tag.conversations:
-        raise HTTPException(status_code=400, detail="Cannot delete tag assigned to conversations. Remove from all conversations first.")
-    db.delete(db_tag)
-    db.commit()
+    """Delete a tag if it has no children or conversations."""
+    tag_service = TagService(db)
+
+    if not tag_service.delete_tag(tag_id):
+        raise HTTPException(status_code=400, detail="Cannot delete tag (has children, conversations, or is special)")
+
     return {"detail": "Tag deleted."}
 
 # --- Tag Assignment Endpoints ---
 @app.get("/conversations/{conversation_id}/tags", response_model=List[schemas.Tag])
 def get_conversation_tags(conversation_id: int, db: Session = Depends(get_db)):
-    conv = db.query(models.Conversation).get(conversation_id)
-    if not conv:
+    """Get tags for a conversation (excluding Uncategorized)."""
+    conversation_service = ConversationService(db)
+    conversation = conversation_service.get_by_id(conversation_id)
+
+    if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found.")
-    # Exclude Uncategorized from normal UI
-    return [t for t in conv.tags if t.name != "Uncategorized"]
+
+    return [t for t in conversation.tags if t.name != "Uncategorized"]
 
 @app.post("/conversations/{conversation_id}/tags", response_model=schemas.TagAssignmentResponse)
 def assign_tags_to_conversation(conversation_id: int, req: schemas.TagAssignmentRequest, db: Session = Depends(get_db)):
-    conv = db.query(models.Conversation).get(conversation_id)
-    if not conv:
+    """Assign tags to a conversation by name."""
+    tag_service = TagService(db)
+    tags = tag_service.assign_tags_to_conversation(conversation_id, req.tag_names)
+
+    if tags is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
-    # Always ensure Root exists
-    root = db.query(models.Tag).filter(models.Tag.name == "Root", models.Tag.parent_id == None).first()
-    if not root:
-        raise HTTPException(status_code=500, detail="Root tag missing.")
-    # Find or create tags by name
-    tags = []
-    for name in req.tag_names:
-        if name in ["Root", "Uncategorized"]:
-            continue
-        tag = db.query(models.Tag).filter(models.Tag.name == name).first()
-        if not tag:
-            tag = models.Tag(name=name, parent_id=root.id)
-            db.add(tag)
-            try:
-                db.commit()
-                db.refresh(tag)
-            except IntegrityError:
-                db.rollback()
-                tag = db.query(models.Tag).filter(models.Tag.name == name, models.Tag.parent_id == root.id).first()
-        tags.append(tag)
-    # Remove Uncategorized if present
-    uncategorized = db.query(models.Tag).filter(models.Tag.name == "Uncategorized").first()
-    if uncategorized in conv.tags:
-        conv.tags.remove(uncategorized)
-    # Assign new tags
-    conv.tags = tags if tags else [uncategorized]
-    db.commit()
-    db.refresh(conv)
-    return schemas.TagAssignmentResponse(conversation_id=conv.id, tags=[t for t in conv.tags if t.name != "Uncategorized"])
+
+    return schemas.TagAssignmentResponse(conversation_id=conversation_id, tags=tags)
 
 @app.delete("/conversations/{conversation_id}/tags/{tag_id}", response_model=schemas.TagAssignmentResponse)
 def remove_tag_from_conversation(conversation_id: int, tag_id: int, db: Session = Depends(get_db)):
-    conv = db.query(models.Conversation).get(conversation_id)
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found.")
-    tag = db.query(models.Tag).get(tag_id)
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found.")
-    if tag in conv.tags:
-        conv.tags.remove(tag)
-    # Always keep at least one tag
-    if not conv.tags:
-        uncategorized = db.query(models.Tag).filter(models.Tag.name == "Uncategorized").first()
-        conv.tags.append(uncategorized)
-    db.commit()
-    db.refresh(conv)
-    return schemas.TagAssignmentResponse(conversation_id=conv.id, tags=[t for t in conv.tags if t.name != "Uncategorized"])
+    """Remove a tag from a conversation."""
+    tag_service = TagService(db)
+    tags = tag_service.remove_tag_from_conversation(conversation_id, tag_id)
+
+    if tags is None:
+        raise HTTPException(status_code=404, detail="Conversation or tag not found.")
+
+    return schemas.TagAssignmentResponse(conversation_id=conversation_id, tags=tags)
 
 # --- Tag-Conversation Query ---
 @app.get("/tags/{tag_id}/conversations", response_model=List[schemas.ConversationWithTags])
 def get_conversations_by_tag(tag_id: int, db: Session = Depends(get_db)):
-    tag = db.query(models.Tag).get(tag_id)
-    if not tag:
+    """Get all conversations with a specific tag."""
+    tag_service = TagService(db)
+    conversations = tag_service.get_conversations_by_tag(tag_id)
+
+    if conversations is None:
         raise HTTPException(status_code=404, detail="Tag not found.")
-    conversations = tag.conversations
+
     # Only return tags for each conversation except Uncategorized
     result = []
     for conv in conversations:
