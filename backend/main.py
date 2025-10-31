@@ -235,125 +235,13 @@ def regenerate_transcription(
     if language and language not in ['en', 'ro', 'cs']:
         raise HTTPException(status_code=400, detail="Unsupported language code. Use 'en', 'ro', or 'cs'.")
 
-    # Get the conversation
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
-        raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
+    conversation_service = ConversationService(db)
+    conversation = conversation_service.regenerate_transcription(conversation_id, language)
 
-    # Check if the audio file still exists
-    file_path = Path(db_conversation.file_path)
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Original audio file not found")
+    if not conversation:
+        raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found or regeneration failed")
 
-    try:
-        # Delete existing segments and speakers (using cascade)
-        db.query(models.TranscriptSegment).filter(
-            models.TranscriptSegment.conversation_id == conversation_id
-        ).delete(synchronize_session=False)
-        
-        db.query(models.Speaker).filter(
-            models.Speaker.conversation_id == conversation_id
-        ).delete(synchronize_session=False)
-
-        db.flush()  # Ensure deletes are processed
-
-        # Start transcription
-        logger.info(f"Starting transcription regeneration for conversation {conversation_id}")
-        transcription_result = transcription.transcribe_audio(str(file_path), language=language)
-
-        if not transcription_result or not transcription_result.get("segments"):
-            raise HTTPException(status_code=500, detail="Transcription regeneration failed - no segments produced")
-
-        # Process speakers and segments
-        speakers = {}  # Keep track of speakers we've seen
-        for segment in transcription_result["segments"]:
-            # Create or get speaker
-            speaker_name = segment.get("speaker", "UNKNOWN")
-            if speaker_name not in speakers:
-                db_speaker = models.Speaker(
-                    original_name=speaker_name,
-                    conversation_id=conversation_id
-                )
-                db.add(db_speaker)
-                db.flush()  # Get the ID without committing
-                speakers[speaker_name] = db_speaker
-
-            # Create segment
-            db_segment = models.TranscriptSegment(
-                text=segment["text"],
-                start_time=str(segment["start"]),
-                end_time=str(segment["end"]),
-                speaker_id=speakers[speaker_name].id,
-                conversation_id=conversation_id
-            )
-            db.add(db_segment)
-
-        # Commit all changes
-        db.commit()
-        
-        # Refresh to get the updated state with all relationships
-        db.refresh(db_conversation)
-        
-        # Generate a title for the conversation
-        try:
-            transcript_text = get_transcript_text(db_conversation)
-            title = summarization.generate_title(transcript_text)
-            if title and title.strip() != "":
-                db_conversation.title = title
-                db.commit()
-                db.refresh(db_conversation)
-                logger.info(f"Title generated for conversation ID {db_conversation.id}: {title}")
-            else:
-                logger.warning(f"Generated title was empty for conversation {conversation_id}")
-        except Exception as e:
-            logger.error(f"Error generating title for conversation {db_conversation.id}: {e}", exc_info=True)
-            # Continue even if title generation fails
-        
-        logger.info(f"Successfully regenerated conversation {conversation_id}")
-        return db_conversation
-
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error during transcription regeneration: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/conversations/{conversation_id}/rename_speaker", response_model=schemas.Conversation)
-def rename_speaker(
-    conversation_id: int,
-    speaker_rename: schemas.SpeakerRenameRequest,
-    db: Session = Depends(get_db)
-):
-    """Rename a speaker in a conversation."""
-    # Fetch the conversation first
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
-        raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
-
-    # Find the speaker by original name
-    db_speaker = db.query(models.Speaker).filter(
-        models.Speaker.conversation_id == conversation_id,
-        models.Speaker.original_name == speaker_rename.original_name
-    ).first()
-
-    if not db_speaker:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Speaker '{speaker_rename.original_name}' not found in conversation {conversation_id}"
-        )
-
-    # Update the speaker's friendly name
-    db_speaker.friendly_name = speaker_rename.friendly_name
-
-    try:
-        db.commit()
-        db.refresh(db_conversation)  # Refresh to get updated relationships
-        logger.info(f"Renamed speaker '{speaker_rename.original_name}' to '{speaker_rename.friendly_name}' in conversation {conversation_id}")
-        return db_conversation
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Failed to rename speaker in conversation {conversation_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Database error while renaming speaker")
+    return conversation
 
 
 @app.put("/conversations/{conversation_id}/speakers", response_model=schemas.Speaker)
@@ -362,32 +250,21 @@ def rename_speaker(
     speaker_rename: schemas.SpeakerRenameRequest,
     db: Session = Depends(get_db)
 ):
-    # Find the speaker within the specific conversation by original name
-    speaker_to_update = db.query(models.Speaker).filter(
-        models.Speaker.conversation_id == conversation_id,
-        models.Speaker.original_name == speaker_rename.original_name
-    ).first()
+    """Rename a speaker's friendly name in a conversation."""
+    speaker_service = SpeakerService(db)
+    speaker = speaker_service.rename_speaker(
+        conversation_id,
+        speaker_rename.original_name,
+        speaker_rename.friendly_name
+    )
 
-    if not speaker_to_update:
+    if not speaker:
         raise HTTPException(
             status_code=404,
             detail=f"Speaker '{speaker_rename.original_name}' not found in conversation {conversation_id}"
         )
 
-    # Update the friendly name
-    speaker_to_update.friendly_name = speaker_rename.friendly_name
-    try:
-        db.commit()
-        db.refresh(speaker_to_update)
-        logger.info(f"Renamed speaker ID {speaker_to_update.id} to '{speaker_rename.friendly_name}' in conversation {conversation_id}")
-        return speaker_to_update
-    except Exception as e:
-        db.rollback()
-        logger.error(
-            f"Failed to rename speaker {speaker_rename.original_name} in conversation {conversation_id}: {e}",
-            exc_info=True
-        )
-        raise HTTPException(status_code=500, detail="Database error during speaker rename.")
+    return speaker
 
 
 @app.post("/conversations/{conversation_id}/summarize", response_model=schemas.Conversation)
@@ -395,47 +272,21 @@ def summarize_conversation(
     conversation_id: int,
     db: Session = Depends(get_db)
 ):
-    # Fetch the conversation
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
+    """Generate summary for a conversation."""
+    conversation_service = ConversationService(db)
+    conversation = conversation_service.get_by_id(conversation_id)
+
+    if not conversation:
         raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
 
-    # Check if summarization is possible (API key available)
-    if not summarization._openai_client:
-         raise HTTPException(status_code=503, detail="Summarization service unavailable (OpenAI API key missing or client failed to initialize)")
-
-    # Concatenate transcript segments
-    # Query segments ordered by start time for better context
-    segments = db.query(models.TranscriptSegment).filter(
-        models.TranscriptSegment.conversation_id == conversation_id
-    ).order_by(models.TranscriptSegment.start_time).all()
-
-    if not segments:
+    if not conversation.transcript_segments:
         raise HTTPException(status_code=400, detail="Cannot summarize conversation with no transcript segments.")
 
-    # Format transcript text (simple concatenation, could include speaker names)
-    full_text = "\n".join([f"{seg.speaker.friendly_name if seg.speaker else 'Unknown'}: {seg.text}" for seg in segments])
+    summary = conversation_service.generate_summary(conversation)
+    if not summary:
+        raise HTTPException(status_code=500, detail="Summary generation failed")
 
-    # Generate summary
-    logger.info(f"Generating summary for conversation ID: {conversation_id}")
-    try:
-        summary = summarization.generate_summary(full_text)
-        if summary:
-            # Update conversation record
-            db_conversation.summary = summary
-            db.commit()
-            db.refresh(db_conversation)
-            logger.info(f"Summary saved successfully for conversation ID: {conversation_id}")
-            return db_conversation
-        else:
-            # Summarization function returned None (internal error in summarization module)
-            raise HTTPException(status_code=500, detail="Summary generation failed internally.")
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error during summary generation or DB update for conversation {conversation_id}: {e}", exc_info=True)
-        # Distinguish between OpenAI API error and other errors if possible
-        # For now, general server error
-        raise HTTPException(status_code=500, detail="An error occurred during summary generation.")
+    return conversation
 
 
 @app.post("/conversations/{conversation_id}/regenerate_title", response_model=schemas.Conversation)
@@ -445,40 +296,24 @@ def regenerate_title(
 ):
     """
     Regenerate the title for a conversation based on its transcript.
-    
+
     Args:
         conversation_id: The ID of the conversation to regenerate the title for
     """
-    # Get the conversation
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
+    conversation_service = ConversationService(db)
+    conversation = conversation_service.get_by_id(conversation_id)
+
+    if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
-    
-    # Make sure the conversation has transcript segments
-    if not db_conversation.transcript_segments:
+
+    if not conversation.transcript_segments:
         raise HTTPException(status_code=400, detail="Conversation has no transcript segments.")
-    
-    try:
-        # Get the full transcript text
-        transcript_text = get_transcript_text(db_conversation)
-        
-        # Generate a new title
-        new_title = summarization.generate_title(transcript_text)
-        if not new_title or new_title.strip() == "":
-            logger.warning(f"Generated title was empty for conversation {conversation_id}")
-            new_title = f"Conversation {conversation_id}"  # Fallback title
-        
-        # Update the conversation title
-        db_conversation.title = new_title
-        db.commit()
-        db.refresh(db_conversation)
-        
-        logger.info(f"Successfully regenerated title for conversation {conversation_id}: {new_title}")
-        return db_conversation
-    
-    except Exception as e:
-        logger.error(f"Error regenerating title for conversation {conversation_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Title regeneration failed")
+
+    title = conversation_service.generate_title(conversation)
+    if not title:
+        raise HTTPException(status_code=500, detail="Title generation failed")
+
+    return conversation
 
 
 @app.post("/conversations/{conversation_id}/regenerate_summary", response_model=schemas.Conversation)
@@ -488,39 +323,24 @@ def regenerate_summary(
 ):
     """
     Regenerate the summary for a conversation based on its transcript.
-    
+
     Args:
         conversation_id: The ID of the conversation to regenerate the summary for
     """
-    # Get the conversation
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
+    conversation_service = ConversationService(db)
+    conversation = conversation_service.get_by_id(conversation_id)
+
+    if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
-    
-    # Make sure the conversation has transcript segments
-    if not db_conversation.transcript_segments:
+
+    if not conversation.transcript_segments:
         raise HTTPException(status_code=400, detail="Conversation has no transcript segments")
-    
-    try:
-        # Get the full transcript text
-        transcript_text = get_transcript_text(db_conversation)
-        
-        # Generate a new summary
-        new_summary = summarization.generate_summary(transcript_text)
-        if not new_summary:
-            raise HTTPException(status_code=500, detail="Failed to generate a new summary")
-        
-        # Update the conversation summary
-        db_conversation.summary = new_summary
-        db.commit()
-        db.refresh(db_conversation)
-        
-        logger.info(f"Successfully regenerated summary for conversation {conversation_id}")
-        return db_conversation
-    
-    except Exception as e:
-        logger.error(f"Error regenerating summary for conversation {conversation_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Summary regeneration failed")
+
+    summary = conversation_service.generate_summary(conversation)
+    if not summary:
+        raise HTTPException(status_code=500, detail="Failed to generate a new summary")
+
+    return conversation
 
 
 # --- Tag Management ---
@@ -684,36 +504,14 @@ def delete_speaker(
     db: Session = Depends(get_db)
 ):
     """Delete a speaker and their segments from a conversation."""
-    # Fetch the conversation first
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
-        raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
+    speaker_service = SpeakerService(db)
+    conversation_service = ConversationService(db)
 
-    # Find the speaker
-    db_speaker = db.query(models.Speaker).filter(
-        models.Speaker.id == speaker_id,
-        models.Speaker.conversation_id == conversation_id
-    ).first()
-
-    if not db_speaker:
+    if not speaker_service.delete_speaker(conversation_id, speaker_id):
         raise HTTPException(status_code=404, detail=f"Speaker {speaker_id} not found in conversation {conversation_id}")
 
-    try:
-        # Delete all segments associated with this speaker
-        db.query(models.TranscriptSegment).filter(
-            models.TranscriptSegment.speaker_id == speaker_id
-        ).delete()
-
-        # Delete the speaker
-        db.delete(db_speaker)
-        db.commit()
-        db.refresh(db_conversation)
-        logger.info(f"Deleted speaker {speaker_id} and their segments from conversation {conversation_id}")
-        return db_conversation
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Failed to delete speaker {speaker_id} from conversation {conversation_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Database error while deleting speaker")
+    conversation = conversation_service.get_by_id(conversation_id)
+    return conversation
 
 @app.post("/conversations/{conversation_id}/speakers/{source_speaker_id}/merge", response_model=schemas.Conversation)
 def merge_speakers(
@@ -723,57 +521,14 @@ def merge_speakers(
     db: Session = Depends(get_db)
 ):
     """Merge one speaker into another, reassigning all segments."""
-    # Fetch the conversation with all relationships
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
-        raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
+    speaker_service = SpeakerService(db)
+    conversation_service = ConversationService(db)
 
-    # Find both speakers
-    source_speaker = db.query(models.Speaker).filter(
-        models.Speaker.id == source_speaker_id,
-        models.Speaker.conversation_id == conversation_id
-    ).first()
-
-    target_speaker = db.query(models.Speaker).filter(
-        models.Speaker.id == target_speaker_data.target_speaker_id,
-        models.Speaker.conversation_id == conversation_id
-    ).first()
-
-    if not source_speaker or not target_speaker:
+    if not speaker_service.merge_speakers(conversation_id, source_speaker_id, target_speaker_data.target_speaker_id):
         raise HTTPException(status_code=404, detail="One or both speakers not found")
 
-    try:
-        # First, update all segments from source speaker to target speaker
-        updated = db.query(models.TranscriptSegment).filter(
-            models.TranscriptSegment.speaker_id == source_speaker_id,
-            models.TranscriptSegment.conversation_id == conversation_id
-        ).update(
-            {"speaker_id": target_speaker.id},
-            synchronize_session=False
-        )
-        
-        logger.info(f"Updated {updated} segments from speaker {source_speaker_id} to {target_speaker.id}")
-
-        # Then delete the source speaker
-        db.delete(source_speaker)
-        
-        # Commit the changes
-        db.commit()
-        
-        # Explicitly refresh the conversation and its relationships
-        db.refresh(db_conversation)
-        for segment in db_conversation.transcript_segments:
-            db.refresh(segment)
-        for speaker in db_conversation.speakers:
-            db.refresh(speaker)
-
-        logger.info(f"Successfully merged speaker {source_speaker_id} into {target_speaker.id}")
-        return db_conversation
-
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Failed to merge speakers in conversation {conversation_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+    conversation = conversation_service.get_by_id(conversation_id)
+    return conversation
 
 @app.post("/conversations/{conversation_id}/segments/{segment_id}/reassign", response_model=schemas.Conversation)
 def reassign_segment(
@@ -784,46 +539,21 @@ def reassign_segment(
 ):
     """
     Reassign a transcript segment to a different speaker.
-    
+
     Args:
         conversation_id: The ID of the conversation
         segment_id: The ID of the segment to reassign
         reassign_data: Data containing the new speaker ID
     """
-    # Verify the conversation exists
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    
-    # Verify the segment exists and belongs to this conversation
-    db_segment = db.query(models.TranscriptSegment).filter(
-        models.TranscriptSegment.id == segment_id,
-        models.TranscriptSegment.conversation_id == conversation_id
-    ).first()
-    if not db_segment:
-        raise HTTPException(status_code=404, detail="Segment not found")
-    
-    # Verify the target speaker exists and belongs to this conversation
-    db_speaker = db.query(models.Speaker).filter(
-        models.Speaker.id == reassign_data.speaker_id,
-        models.Speaker.conversation_id == conversation_id
-    ).first()
-    if not db_speaker:
-        raise HTTPException(status_code=404, detail="Target speaker not found")
-    
-    try:
-        # Update the segment with the new speaker ID
-        db_segment.speaker_id = reassign_data.speaker_id
-        db.commit()
-        db.refresh(db_conversation)
-        
-        logger.info(f"Reassigned segment {segment_id} to speaker {reassign_data.speaker_id} in conversation {conversation_id}")
-        return db_conversation
-    
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error reassigning segment {segment_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to reassign segment")
+    segment_service = SegmentService(db)
+    conversation_service = ConversationService(db)
+
+    segment = segment_service.reassign_segment(conversation_id, segment_id, reassign_data.speaker_id)
+    if not segment:
+        raise HTTPException(status_code=404, detail="Segment or speaker not found")
+
+    conversation = conversation_service.get_by_id(conversation_id)
+    return conversation
 
 @app.delete("/conversations/{conversation_id}/segments/{segment_id}", response_model=schemas.Conversation)
 def delete_segment(
@@ -833,37 +563,19 @@ def delete_segment(
 ):
     """
     Delete a transcript segment from a conversation.
-    
+
     Args:
         conversation_id: The ID of the conversation
         segment_id: The ID of the segment to delete
     """
-    # Verify the conversation exists
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    
-    # Verify the segment exists and belongs to this conversation
-    db_segment = db.query(models.TranscriptSegment).filter(
-        models.TranscriptSegment.id == segment_id,
-        models.TranscriptSegment.conversation_id == conversation_id
-    ).first()
-    if not db_segment:
+    segment_service = SegmentService(db)
+    conversation_service = ConversationService(db)
+
+    if not segment_service.delete_segment(conversation_id, segment_id):
         raise HTTPException(status_code=404, detail="Segment not found")
-    
-    try:
-        # Delete the segment
-        db.delete(db_segment)
-        db.commit()
-        db.refresh(db_conversation)
-        
-        logger.info(f"Deleted segment {segment_id} from conversation {conversation_id}")
-        return db_conversation
-    
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error deleting segment {segment_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to delete segment")
+
+    conversation = conversation_service.get_by_id(conversation_id)
+    return conversation
 
 @app.delete("/conversations/{conversation_id}", response_model=schemas.DeleteResponse)
 def delete_conversation(
@@ -872,40 +584,16 @@ def delete_conversation(
 ):
     """
     Delete a conversation and its associated data (speakers, transcript segments, and audio file).
-    
+
     Args:
         conversation_id: The ID of the conversation to delete
     """
-    # Get the conversation
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if not db_conversation:
+    conversation_service = ConversationService(db)
+
+    if not conversation_service.delete_conversation(conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found")
-    
-    try:
-        # Get the file path before deleting from DB
-        file_path = db_conversation.file_path
-        
-        # Delete the conversation from the database
-        # SQLAlchemy will cascade delete related speakers and transcript segments
-        db.delete(db_conversation)
-        db.commit()
-        
-        # Delete the audio file if it exists
-        if file_path and os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-                logger.info(f"Deleted audio file: {file_path}")
-            except Exception as e:
-                logger.error(f"Error deleting audio file {file_path}: {e}", exc_info=True)
-                # Continue even if file deletion fails
-        
-        logger.info(f"Successfully deleted conversation {conversation_id}")
-        return {"success": True, "message": f"Conversation {conversation_id} deleted successfully"}
-    
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error deleting conversation {conversation_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to delete conversation")
+
+    return {"success": True, "message": f"Conversation {conversation_id} deleted successfully"}
 
 @app.post("/conversations/{conversation_id}/save-to-gdrive", response_model=schemas.SaveToGoogleDriveResponse)
 def save_to_google_drive(
