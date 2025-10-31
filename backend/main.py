@@ -21,6 +21,11 @@ from . import summarization
 from . import google_drive
 from .config import settings
 from .dependencies import get_db
+from .services.conversation_service import ConversationService
+from .services.speaker_service import SpeakerService
+from .services.segment_service import SegmentService
+from .services.tag_service import TagService
+from .services.file_service import FileService
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -63,19 +68,17 @@ def read_root():
 @app.get("/conversations/", response_model=list[schemas.Conversation])
 def get_conversations(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     """Retrieve a list of conversations."""
-    conversations = db.query(models.Conversation).order_by(models.Conversation.created_at.desc()).offset(skip).limit(limit).all()
-    return conversations
+    service = ConversationService(db)
+    return service.get_all(skip=skip, limit=limit)
 
 @app.get("/conversations/{conversation_id}", response_model=schemas.Conversation)
 def get_conversation_detail(conversation_id: int, db: Session = Depends(get_db)):
     """Retrieve details for a specific conversation, including speakers and segments."""
-    db_conversation = db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
-    if db_conversation is None:
+    service = ConversationService(db)
+    conversation = service.get_by_id(conversation_id)
+    if conversation is None:
         raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
-    # The relationships (speakers, transcript_segments, tags) should be loaded automatically
-    # by SQLAlchemy's default lazy loading, or explicitly if needed (e.g., using options(joinedload(...)))
-    # Pydantic will handle serializing them based on the schemas.Conversation definition.
-    return db_conversation
+    return conversation
 
 def get_transcript_text(db_conversation):
     """Helper function to get full transcript text from a conversation."""
@@ -109,127 +112,42 @@ def upload_audio(
     if language and language not in ['en', 'ro', 'cs']:
         raise HTTPException(status_code=400, detail="Unsupported language code. Use 'en', 'ro', or 'cs'.")
 
-    safe_filename = file.filename.replace(" ", "_")
-    file_location = UPLOAD_DIRECTORY / safe_filename
-    if file_location.exists():
-        counter = 1
-        base, ext = os.path.splitext(safe_filename)
-        while file_location.exists():
-            safe_filename = f"{base}_{counter}{ext}"
-            file_location = UPLOAD_DIRECTORY / safe_filename
-            counter += 1
+    # Initialize services
+    file_service = FileService(UPLOAD_DIRECTORY)
+    conversation_service = ConversationService(db)
+
+    # Save uploaded file
     try:
-        with file_location.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        file_path = file_service.save_upload(file.filename, file.file)
     except Exception as e:
-        if file_location.exists():
-            file_location.unlink()
         raise HTTPException(status_code=500, detail=f"Could not save file: {e}")
     finally:
         file.file.close()
 
-    db_conversation = models.Conversation(
-        title=f"Untitled Conversation",  # Temporary title, will be updated
-        original_filename=file.filename,
-        file_path=str(file_location.resolve())
-    )
-    db.add(db_conversation)
+    # Create conversation record
     try:
-        db.commit()
-        db.refresh(db_conversation)
-        logger.info(f"Created initial conversation record ID: {db_conversation.id}")
+        conversation = conversation_service.create_conversation(
+            title="Untitled Conversation",
+            original_filename=file.filename,
+            file_path=str(file_path.resolve())
+        )
     except Exception as e:
-        db.rollback()
-        if file_location.exists():
-            file_location.unlink()
-        logger.error(f"Failed to create initial conversation record: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Database error after file upload: {e}")
+        file_service.delete_file(str(file_path))
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
-    logger.info(f"Starting transcription for conversation ID: {db_conversation.id}, file: {file_location}")
-    transcription_result = None
+    # Process transcription
     try:
-        if transcription._whisper_model is None:
-            logger.warning("Whisper model not loaded at startup, attempting to load now...")
-            if not transcription.load_models():
-                 raise RuntimeError("Failed to load transcription models on demand.")
-    
-        transcription_result = transcription.transcribe_audio(str(file_location.resolve()), language=language)
-    
-        if transcription_result and transcription_result.get("segments"):
-            logger.info(f"Transcription successful for conversation ID: {db_conversation.id}. Processing segments...")
-            speakers_cache = {}
-    
-            for segment_data in transcription_result["segments"]:
-                speaker_name = segment_data.get("speaker", "UNKNOWN")
-                speaker_obj = None
-    
-                if speaker_name in speakers_cache:
-                    speaker_obj = speakers_cache[speaker_name]
-                else:
-                    existing_speaker = db.query(models.Speaker).filter(
-                        models.Speaker.conversation_id == db_conversation.id,
-                        models.Speaker.original_name == speaker_name
-                    ).first()
-                    if existing_speaker:
-                        speaker_obj = existing_speaker
-                    else:
-                        speaker_obj = models.Speaker(
-                            original_name=speaker_name,
-                            friendly_name=speaker_name, # Initially same as original
-                            conversation_id=db_conversation.id
-                        )
-                        db.add(speaker_obj)
-                        # Need to commit/flush here to get speaker_obj.id if it's new?
-                        # Or maybe SQLAlchemy handles the relationship assignment correctly?
-                        # Let's assume relationship assignment works for now.
-                    speakers_cache[speaker_name] = speaker_obj
-    
-                # Ensure speaker_obj is flushed to get an ID if it's new and needed
-                # This might require a db.flush() and db.refresh(speaker_obj) if adding new speaker
-                # For simplicity, let's assume the relationship assignment works
-    
-                new_segment = models.TranscriptSegment(
-                    text=segment_data.get("text", "").strip(),
-                    start_time=str(segment_data.get("start", "0.0")), # Store as string
-                    end_time=str(segment_data.get("end", "0.0")),   # Store as string
-                    conversation_id=db_conversation.id,
-                    speaker=speaker_obj # Assign the Speaker object
-                )
-                db.add(new_segment)
-    
-            db.commit()
-            logger.info(f"Successfully saved {len(transcription_result['segments'])} segments and {len(speakers_cache)} speakers for conversation ID: {db_conversation.id}")
-            db.refresh(db_conversation)
-            
-            # Generate a title for the conversation
-            try:
-                transcript_text = get_transcript_text(db_conversation)
-                title = summarization.generate_title(transcript_text)
-                if title and title.strip() != "":
-                    db_conversation.title = title
-                    db.commit()
-                    db.refresh(db_conversation)
-                    logger.info(f"Title generated for conversation ID {db_conversation.id}: {title}")
-                else:
-                    logger.warning(f"Generated title was empty for conversation {db_conversation.id}")
-            except Exception as e:
-                logger.error(f"Error generating title for conversation {db_conversation.id}: {e}", exc_info=True)
-                # Continue even if title generation fails
-            
-        elif transcription_result:
-             logger.warning(f"Transcription ran for conversation {db_conversation.id} but produced no segments.")
-        else:
-            logger.error(f"Transcription failed for conversation ID: {db_conversation.id}")
-    except Exception as e:
-        db.rollback() # Rollback changes if transcription/saving fails
-        logger.error(f"Error during transcription or DB update for conversation ID {db_conversation.id}: {e}", exc_info=True)
-        # Optionally update conversation status to 'transcription_failed'
-        # db_conversation.status = 'transcription_failed'
-        # db.commit()
-        # Don't raise HTTP exception here? The file is uploaded, record created.
-        # The frontend should ideally reflect the transcription status.
+        if not conversation_service.process_transcription(conversation, language):
+            logger.warning(f"Transcription produced no segments for conversation {conversation.id}")
 
-    return db_conversation
+        # Generate title
+        conversation_service.generate_title(conversation)
+
+    except Exception as e:
+        logger.error(f"Error during transcription: {e}", exc_info=True)
+        # Continue - conversation is created, transcription can be retried
+
+    return conversation
 
 
 @app.post("/conversations/upload_audio_url", response_model=schemas.Conversation)
@@ -247,109 +165,22 @@ async def upload_audio_url(
     if audio_data.language and audio_data.language not in ['en', 'ro', 'cs']:
         raise HTTPException(status_code=400, detail="Unsupported language code. Use 'en', 'ro', or 'cs'.")
 
-    # Generate a unique filename for the downloaded audio
-    filename = f"url_download_{uuid.uuid4()}.mp3"
-    file_location = UPLOAD_DIRECTORY / filename
+    conversation_service = ConversationService(db)
 
     try:
-        # Download the file from the URL
-        logger.info(f"Downloading audio from URL: {audio_data.url}")
-        
-        async with aiohttp.ClientSession() as session:
-            async with session.get(audio_data.url) as response:
-                if response.status != 200:
-                    raise HTTPException(status_code=400, detail=f"Failed to download audio from URL: HTTP {response.status}")
-                
-                # Check content type to ensure it's audio
-                content_type = response.headers.get('Content-Type', '')
-                if not content_type.startswith(('audio/', 'video/')):
-                    logger.warning(f"URL may not be audio/video: Content-Type is {content_type}")
-                
-                # Save the downloaded content to a file
-                with open(file_location, 'wb') as f:
-                    while True:
-                        chunk = await response.content.read(1024)
-                        if not chunk:
-                            break
-                        f.write(chunk)
-        
-        logger.info(f"Successfully downloaded audio to {file_location}")
-        
-        # Create a new conversation entry in the database
-        db_conversation = models.Conversation(
-            title=f"Untitled URL Audio",  # Temporary title, will be updated
-            original_filename=f"URL: {audio_data.url[:50]}...",
-            file_path=str(file_location)
+        conversation = await conversation_service.download_from_url(
+            audio_data.url,
+            UPLOAD_DIRECTORY,
+            audio_data.language
         )
-        db.add(db_conversation)
-        db.commit()
-        db.refresh(db_conversation)
-        
-        # Start transcription
-        logger.info(f"Starting transcription for URL audio: {filename}")
-        transcription_result = transcription.transcribe_audio(str(file_location), language=audio_data.language)
-        
-        if transcription_result and transcription_result.get("segments"):
-            logger.info(f"Transcription successful for URL audio. Processing segments...")
-            
-            # Process speakers and segments
-            speakers = {}  # Keep track of speakers we've seen
-            for segment in transcription_result["segments"]:
-                # Create or get speaker
-                speaker_name = segment.get("speaker", "UNKNOWN")
-                if speaker_name not in speakers:
-                    db_speaker = models.Speaker(
-                        original_name=speaker_name,
-                        conversation_id=db_conversation.id
-                    )
-                    db.add(db_speaker)
-                    db.flush()  # Get the ID without committing
-                    speakers[speaker_name] = db_speaker
-                
-                # Create segment
-                db_segment = models.TranscriptSegment(
-                    text=segment["text"],
-                    start_time=str(segment["start"]),
-                    end_time=str(segment["end"]),
-                    speaker_id=speakers[speaker_name].id,
-                    conversation_id=db_conversation.id
-                )
-                db.add(db_segment)
-            
-            db.commit()
-            db.refresh(db_conversation)
-            
-            # Generate a title for the conversation
-            try:
-                transcript_text = get_transcript_text(db_conversation)
-                title = summarization.generate_title(transcript_text)
-                if title and title.strip() != "":
-                    db_conversation.title = title
-                    db.commit()
-                    db.refresh(db_conversation)
-                    logger.info(f"Title generated for conversation ID {db_conversation.id}: {title}")
-                else:
-                    logger.warning(f"Generated title was empty for conversation {db_conversation.id}")
-            except Exception as e:
-                logger.error(f"Error generating title for conversation {db_conversation.id}: {e}", exc_info=True)
-                # Continue even if title generation fails
-            
-            logger.info(f"Successfully processed URL audio for conversation ID: {db_conversation.id}")
-            return db_conversation
-        else:
-            # Transcription failed, delete the conversation
-            db.delete(db_conversation)
-            db.commit()
-            raise HTTPException(status_code=500, detail="Transcription failed for the URL audio")
-    
-    except aiohttp.ClientError as e:
-        logger.error(f"Error downloading audio from URL: {e}", exc_info=True)
-        raise HTTPException(status_code=400, detail=f"Failed to download audio from URL: {str(e)}")
+
+        if not conversation:
+            raise HTTPException(status_code=500, detail="Failed to process audio from URL")
+
+        return conversation
+
     except Exception as e:
         logger.error(f"Error processing URL audio: {e}", exc_info=True)
-        # Clean up the downloaded file if it exists
-        if file_location.exists():
-            file_location.unlink()
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -368,119 +199,25 @@ async def upload_youtube_url(
     if youtube_data.language and youtube_data.language not in ['en', 'ro', 'cs']:
         raise HTTPException(status_code=400, detail="Unsupported language code. Use 'en', 'ro', or 'cs'.")
 
-    # Generate a unique filename for the downloaded audio
-    filename = f"youtube_{uuid.uuid4()}.mp3"
-    file_location = UPLOAD_DIRECTORY / filename
+    conversation_service = ConversationService(db)
 
     try:
-        # Extract video information
-        logger.info(f"Extracting information from YouTube URL: {youtube_data.url}")
-        
-        ydl_opts = {
-            'format': 'bestaudio/best',
-            'postprocessors': [{
-                'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'mp3',
-                'preferredquality': '192',
-            }],
-            'outtmpl': str(file_location).replace('.mp3', ''),  # yt-dlp adds extension automatically
-            'quiet': True,
-            'no_warnings': True,
-        }
-        
-        # First, get video info to use as title
-        with yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True}) as ydl:
-            info = ydl.extract_info(youtube_data.url, download=False)
-            video_title = info.get('title', 'YouTube Video')
-        
-        # Download the audio
-        logger.info(f"Downloading audio from YouTube video: {video_title}")
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.download([youtube_data.url])
-        
-        # yt-dlp adds extension, so we need to adjust the path
-        file_location = Path(str(file_location).replace('.mp3', '') + '.mp3')
-        
-        if not file_location.exists():
-            raise HTTPException(status_code=500, detail="Failed to download YouTube audio")
-        
-        logger.info(f"Successfully downloaded YouTube audio to {file_location}")
-        
-        # Create a new conversation entry in the database
-        db_conversation = models.Conversation(
-            title=f"YouTube: {video_title[:50]}",  # Temporary title, will be updated with AI-generated one
-            original_filename=f"YouTube: {video_title[:50]}",
-            file_path=str(file_location)
+        conversation = await conversation_service.download_from_youtube(
+            youtube_data.url,
+            UPLOAD_DIRECTORY,
+            youtube_data.language
         )
-        db.add(db_conversation)
-        db.commit()
-        db.refresh(db_conversation)
-        
-        # Start transcription
-        logger.info(f"Starting transcription for YouTube audio: {filename}")
-        transcription_result = transcription.transcribe_audio(str(file_location), language=youtube_data.language)
-        
-        if transcription_result and transcription_result.get("segments"):
-            logger.info(f"Transcription successful for YouTube video. Processing segments...")
-            
-            # Process speakers and segments
-            speakers = {}  # Keep track of speakers we've seen
-            for segment in transcription_result["segments"]:
-                # Create or get speaker
-                speaker_name = segment.get("speaker", "UNKNOWN")
-                if speaker_name not in speakers:
-                    db_speaker = models.Speaker(
-                        original_name=speaker_name,
-                        conversation_id=db_conversation.id
-                    )
-                    db.add(db_speaker)
-                    db.flush()  # Get the ID without committing
-                    speakers[speaker_name] = db_speaker
-                
-                # Create segment
-                db_segment = models.TranscriptSegment(
-                    text=segment["text"],
-                    start_time=str(segment["start"]),
-                    end_time=str(segment["end"]),
-                    speaker_id=speakers[speaker_name].id,
-                    conversation_id=db_conversation.id
-                )
-                db.add(db_segment)
-            
-            db.commit()
-            db.refresh(db_conversation)
-            
-            # Generate a title for the conversation
-            try:
-                transcript_text = get_transcript_text(db_conversation)
-                title = summarization.generate_title(transcript_text)
-                if title and title.strip() != "":
-                    db_conversation.title = title
-                    db.commit()
-                    db.refresh(db_conversation)
-                    logger.info(f"Title generated for conversation ID {db_conversation.id}: {title}")
-                else:
-                    logger.warning(f"Generated title was empty for conversation {db_conversation.id}")
-            except Exception as e:
-                logger.error(f"Error generating title for conversation {db_conversation.id}: {e}", exc_info=True)
-                # Continue even if title generation fails
-            
-            logger.info(f"Successfully processed YouTube video for conversation ID: {db_conversation.id}")
-            return db_conversation
-        else:
-            # Transcription failed, delete the conversation
-            db.delete(db_conversation)
-            db.commit()
-            raise HTTPException(status_code=500, detail="Transcription failed for the YouTube audio")
-    
+
+        if not conversation:
+            raise HTTPException(status_code=500, detail="Failed to process YouTube video")
+
+        return conversation
+
     except yt_dlp.utils.DownloadError as e:
         logger.error(f"Error downloading YouTube video: {e}", exc_info=True)
         raise HTTPException(status_code=400, detail=f"Failed to download YouTube video: {str(e)}")
     except Exception as e:
         logger.error(f"Error processing YouTube video: {e}", exc_info=True)
-        # Clean up the downloaded file if it exists
-        if file_location.exists():
-            file_location.unlink()
         raise HTTPException(status_code=500, detail=str(e))
 
 
