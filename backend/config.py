@@ -1,0 +1,49 @@
+"""
+Application configuration from environment variables.
+
+Uses Pydantic Settings for type-safe configuration management.
+All environment variables are centralized here.
+"""
+from pydantic_settings import BaseSettings
+from typing import Optional
+from pathlib import Path
+
+
+class Settings(BaseSettings):
+    """Application configuration from environment variables."""
+
+    # Database
+    DATABASE_URL: str
+
+    # API Keys
+    HF_TOKEN: str
+    OPENAI_API_KEY: str
+
+    # OpenAI Configuration
+    SUMMARY_MODEL: str = "gpt-3.5-turbo"
+    MAX_SUMMARY_TOKENS: int = 150
+
+    # WhisperX Configuration
+    WHISPER_MODEL_SIZE: str = "base"
+    COMPUTE_TYPE: str = "int8"
+    WHISPER_BATCH_SIZE: int = 16
+
+    # Google Drive
+    GOOGLE_DRIVE_CREDENTIALS_PATH: Optional[str] = "./google_credentials.json"
+    GOOGLE_DRIVE_TOKEN_PATH: Optional[str] = "./google_token.json"
+
+    # Application
+    DEBUG: bool = False
+    LOG_LEVEL: str = "INFO"
+    UPLOAD_DIRECTORY: Path = Path(__file__).parent / "uploads"
+
+    # CORS
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost"]
+
+    class Config:
+        env_file = ".env"
+        case_sensitive = True
+
+
+# Global settings instance
+settings = Settings()

@@ -19,11 +19,14 @@ from . import models, database, schemas
 from . import transcription
 from . import summarization
 from . import google_drive
+from .config import settings
+from .dependencies import get_db
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-UPLOAD_DIRECTORY = Path(__file__).parent / "uploads"
+# Use settings for upload directory
+UPLOAD_DIRECTORY = settings.UPLOAD_DIRECTORY
 UPLOAD_DIRECTORY.mkdir(parents=True, exist_ok=True)
 
 models.Base.metadata.create_all(bind=database.engine)
@@ -35,20 +38,13 @@ app = FastAPI(
 )
 
 # --- CORS Configuration ---
-# Define the origins allowed to make requests to this backend.
-# In production, you should restrict this to your frontend's actual domain.
-origins = [
-    "http://localhost:3000",  # React frontend development server
-    "http://localhost",       # Sometimes needed
-    # Add any other origins if necessary (e.g., deployed frontend URL)
-]
-
+# Use settings for CORS origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,  # List of origins allowed
-    allow_credentials=True, # Allow cookies
-    allow_methods=["*"],    # Allow all methods (GET, POST, PUT, DELETE, etc.)
-    allow_headers=["*"],    # Allow all headers
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 @app.on_event("startup")
@@ -59,12 +55,6 @@ def startup_event():
     else:
         logger.info("Transcription models loaded successfully.")
 
-def get_db():
-    db = database.SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 @app.get("/")
 def read_root():

@@ -1,0 +1,37 @@
+"""
+FastAPI dependency injection functions.
+
+Provides reusable dependencies for database sessions, configuration, etc.
+"""
+from sqlalchemy.orm import Session
+from typing import Generator
+from backend.database import SessionLocal
+from backend.config import settings
+
+
+def get_db() -> Generator[Session, None, None]:
+    """
+    Database session dependency.
+
+    Yields a SQLAlchemy database session and ensures it's closed after use.
+
+    Yields:
+        Session: SQLAlchemy database session
+    """
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_settings():
+    """
+    Configuration dependency.
+
+    Returns the global settings instance.
+
+    Returns:
+        Settings: Application settings
+    """
+    return settings
