@@ -14,7 +14,8 @@ os.environ["HF_TOKEN"] = "test_token"
 os.environ["OPENAI_API_KEY"] = "test_key"
 
 from backend.database import Base, engine as app_engine
-from backend.main import app, get_db
+from backend.main import app
+from backend.dependencies import get_db
 from backend import models  # Import models to register with Base
 
 
