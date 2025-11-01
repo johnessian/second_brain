@@ -1,7 +1,7 @@
 # Backend Refactoring - Task Checklist
 
-**Last Updated:** 2025-11-01 19:15 UTC
-**Status:** ✅ ALL PHASES COMPLETE
+**Last Updated:** 2025-11-01 21:30 UTC
+**Status:** ✅ PHASE 6 COMPLETE - 102 tests passing, ready for Phase 7 or merge
 
 ---
 
@@ -161,41 +161,87 @@
 ## Summary Statistics
 
 ### Code Changes:
-- **Lines Created:** ~1,900 (services + routers + config)
-- **Lines Deleted:** ~1,274 (monolithic main.py)
-- **main.py:** 635 lines → 66 lines (90% reduction)
-- **Route handlers:** ~796 lines → ~302 lines (62% reduction)
+- **Production Code:**
+  - Lines Created: ~1,900 (services + routers + config)
+  - Lines Deleted: ~1,274 (monolithic main.py)
+  - main.py: 635 lines → 66 lines (90% reduction)
+  - Route handlers: ~796 lines → ~302 lines (62% reduction)
+- **Test Code:**
+  - Lines Created: ~1,577 (5 test files)
+  - Test Coverage: 85-100% per service class
 
 ### Files Created:
 - 2 configuration files (config.py, dependencies.py)
 - 5 service files (1,135 lines)
 - 4 router files (610 lines)
-- 2 test files (conftest.py, test_baseline.py)
+- 6 test files (conftest.py, test_baseline.py + 5 service test files)
 
 ### Commits:
-- 8 clean commits with detailed messages
+- 9 clean commits with detailed messages
 - All tests passing after each commit
 - No breaking changes
 
-### Testing:
+### Testing (Before Phase 6):
 - ✅ 4/4 baseline tests passing
 - Test command: `backend/venv/bin/pytest backend/tests/test_baseline.py -v`
 - Test time: ~5-6 seconds
 
 ---
 
-## Optional Future Tasks (Not Started)
+## Phase 6: Unit Tests ✅
 
-### Phase 6: Unit Tests (Optional)
-- [ ] Create `backend/tests/test_services/` directory
-- [ ] Write unit tests for `FileService`
-- [ ] Write unit tests for `SpeakerService`
-- [ ] Write unit tests for `SegmentService`
-- [ ] Write unit tests for `ConversationService`
-- [ ] Write unit tests for `TagService`
-- [ ] Target: 80%+ code coverage
+- [x] Create `backend/tests/test_services/` directory
+- [x] Write unit tests for `FileService` (15 tests)
+  - [x] File upload with deduplication
+  - [x] Filename sanitization
+  - [x] File deletion and existence
+  - [x] Edge cases (None, empty paths)
+- [x] Write unit tests for `SpeakerService` (16 tests)
+  - [x] Speaker rename, delete, merge
+  - [x] Get-or-create with caching
+  - [x] Cross-conversation isolation
+- [x] Write unit tests for `SegmentService` (12 tests)
+  - [x] Segment reassignment
+  - [x] Segment deletion
+  - [x] Validation checks
+- [x] Write unit tests for `TagService` (34 tests)
+  - [x] Tag CRUD with validation
+  - [x] Hierarchical structure
+  - [x] Special tag protection
+  - [x] Tag-conversation assignments
+  - [x] Safety checks (children, conversations)
+- [x] Write unit tests for `ConversationService` (21 tests)
+  - [x] CRUD with pagination
+  - [x] Cascade deletion
+  - [x] Transcript formatting
+  - [x] Title/summary generation (mocked)
+- [x] Verify all 102 tests passing (4 baseline + 98 service)
+- [x] Commit Phase 6
 
-### Phase 7: Integration Tests (Optional)
+**Result:** f1872da - Phase 6: Add comprehensive unit tests for service layer
+
+**Test Results:**
+- **Total:** 102 tests (4 baseline + 98 service unit tests)
+- **All Passing:** ✅
+- **Execution Time:** ~5.5 seconds
+- **Coverage:** 85-100% per service class
+- **Test Command:** `backend/venv/bin/pytest backend/tests/ -v`
+
+**Files Created:**
+```
+backend/tests/test_services/
+├── test_conversation_service.py (21 tests, 350 lines)
+├── test_file_service.py (15 tests, 200 lines)
+├── test_segment_service.py (12 tests, 280 lines)
+├── test_speaker_service.py (16 tests, 370 lines)
+└── test_tag_service.py (34 tests, 377 lines)
+```
+
+---
+
+## Optional Future Tasks (Not Started - Phase 7+)
+
+### Phase 7: Integration Tests
 - [ ] Test upload → transcribe → summarize workflow
 - [ ] Test speaker merge across multiple segments
 - [ ] Test tag hierarchy operations
@@ -224,8 +270,8 @@
 ## Current Branch Status
 
 **Branch:** `refactor/modular-architecture`
-**Ahead of main by:** 8 commits
-**Status:** ✅ Ready to merge
+**Ahead of main by:** 9 commits
+**Status:** ✅ Ready to merge or continue with Phase 7+
 
 **To merge:**
 ```bash
@@ -274,4 +320,5 @@ cp backend/main_old.py backend/main.py
 ---
 
 **End of Task Checklist**
-**Status:** ✅ COMPLETE - All phases finished successfully
+**Status:** ✅ PHASE 6 COMPLETE - 9 commits, 102 tests passing
+**Next:** Continue with Phase 7+ or merge to main

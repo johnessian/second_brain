@@ -1,14 +1,17 @@
 # Backend Refactoring - Session Context
 
-**Last Updated:** 2025-11-01 19:15 UTC
+**Last Updated:** 2025-11-01 21:30 UTC
 **Branch:** `refactor/modular-architecture`
-**Status:** ✅ COMPLETE - All 5 phases finished, ready to merge
+**Status:** ✅ Phase 6 COMPLETE - Unit tests added, 9 commits total, ready to continue or merge
 
 ---
 
 ## Session Summary
 
-Successfully completed a comprehensive backend refactoring from monolithic to modular architecture across 5 phases, transforming 1,274 lines of monolithic code into 1,900 lines of clean, organized, modular code.
+Successfully completed a comprehensive backend refactoring from monolithic to modular architecture across 6 phases:
+- **Phases 0-5:** Refactored 1,274 lines of monolithic code into 1,900 lines of clean, organized, modular code
+- **Phase 6:** Added 98 comprehensive unit tests (1,577 lines) covering all 5 service classes
+- **Total:** 102 tests passing, excellent service layer coverage, ready for integration testing
 
 ---
 
@@ -167,6 +170,126 @@ app.include_router(tags.conversation_tags_router)
 - `backend/main_old.py` - Backup of original (can be deleted)
 - `backend/tests/conftest.py` - Import `get_db` from `dependencies` not `main`
 
+### Phase 6: Unit Tests for Service Layer (Complete ✅)
+**98 comprehensive unit tests created covering all 5 services:**
+
+**Test Files Created (1,577 lines total):**
+
+1. **backend/tests/test_services/test_file_service.py** (15 tests)
+   - File upload with automatic deduplication
+   - Filename sanitization (spaces → underscores)
+   - Duplicate filename handling with counter
+   - File deletion and existence checks
+   - Edge cases: None paths, empty strings, non-existent files
+   - Temporary directory cleanup
+
+2. **backend/tests/test_services/test_speaker_service.py** (16 tests)
+   - Speaker rename (update friendly_name)
+   - Speaker deletion with cascade to segments
+   - Speaker merging with segment reassignment
+   - Get-or-create with caching optimization
+   - Cross-conversation isolation verification
+   - Multiple renames to same speaker
+
+3. **backend/tests/test_services/test_segment_service.py** (12 tests)
+   - Segment reassignment between speakers
+   - Segment deletion
+   - Cross-conversation validation
+   - Speaker existence validation before reassignment
+   - Multiple segments to same speaker
+   - Workflow combinations (reassign → delete)
+
+4. **backend/tests/test_services/test_tag_service.py** (34 tests) - Most comprehensive
+   - Tag CRUD operations with validation
+   - Hierarchical tag structure (parent-child)
+   - Special tag protection (Root, Uncategorized)
+   - Tag name validation (alphanumeric, dash, underscore only)
+   - Tag-conversation assignments with auto-create
+   - Minimum tag enforcement (always ≥1 tag per conversation)
+   - Safety checks:
+     - Cannot delete tags with children
+     - Cannot delete tags assigned to conversations
+     - Cannot modify special tags
+     - Auto-add Uncategorized when last tag removed
+
+5. **backend/tests/test_services/test_conversation_service.py** (21 tests)
+   - Conversation CRUD with pagination (skip/limit)
+   - Cascade deletion (segments, speakers, audio files)
+   - Transcript text formatting with speaker names
+   - Title generation (mocked OpenAI calls)
+   - Summary generation (mocked OpenAI calls)
+   - Error handling for missing files
+   - Regenerate transcription validation
+   - Multiple independent conversations
+
+**Testing Approach:**
+- **Database Isolation:** Each test gets fresh SQLite in-memory database
+- **Fixture Strategy:** Reusable fixtures for conversations, speakers, segments, tags
+- **Mock External APIs:** OpenAI calls mocked to avoid dependencies and costs
+- **File Operations:** Temporary files created and automatically cleaned up
+- **Edge Cases:** Comprehensive coverage of None, empty, and invalid inputs
+- **Cross-boundary:** Verified conversation isolation, cascade deletions
+
+**Key Testing Patterns Established:**
+```python
+# Fixture for service
+@pytest.fixture
+def service_name(test_db):
+    return ServiceClass(test_db)
+
+# Fixture for test data
+@pytest.fixture
+def sample_conversation(test_db):
+    conversation = Conversation(...)
+    test_db.add(conversation)
+    test_db.commit()
+    test_db.refresh(conversation)
+    return conversation
+
+# Mock external API
+@patch('backend.services.conversation_service.summarization.generate_title')
+def test_generate_title_success(mock_generate_title, ...):
+    mock_generate_title.return_value = "Generated Title"
+    result = service.generate_title(conversation)
+    assert result == "Generated Title"
+```
+
+**Test Results:**
+- **Total:** 102 tests (4 baseline + 98 service)
+- **All Passing:** ✅
+- **Execution Time:** ~5.5 seconds
+- **Command:** `backend/venv/bin/pytest backend/tests/ -v`
+
+**Files Created:**
+```
+backend/tests/test_services/
+├── test_conversation_service.py (21 tests, 350 lines)
+├── test_file_service.py (15 tests, 200 lines)
+├── test_segment_service.py (12 tests, 280 lines)
+├── test_speaker_service.py (16 tests, 370 lines)
+└── test_tag_service.py (34 tests, 377 lines)
+```
+
+**Commit:**
+```
+f1872da - Phase 6: Add comprehensive unit tests for service layer
+```
+
+**Coverage Analysis:**
+- FileService: 100% method coverage
+- SpeakerService: 100% method coverage
+- SegmentService: 100% method coverage
+- TagService: 100% method coverage
+- ConversationService: ~85% (external API integrations not fully tested)
+
+**What's NOT Tested (Future Phase 7):**
+- Full WhisperX transcription integration
+- Actual OpenAI API calls
+- yt-dlp YouTube download
+- aiohttp URL download
+- Complex multi-workflow scenarios
+- Performance under load
+
 ---
 
 ## Key Technical Decisions
@@ -211,6 +334,21 @@ os.environ["DATABASE_URL"] = "sqlite:///file:testdb?mode=memory&cache=shared&uri
 - Moved to `ConversationService._get_transcript_text()`
 
 **Why:** Business logic belongs in services, not in route files
+
+### 6. Testing Strategy (Phase 6)
+**Decision:** Comprehensive unit tests with mocked external dependencies
+- Mock OpenAI API calls (title/summary generation)
+- Mock WhisperX transcription for now (full integration in Phase 7)
+- Test database: Shared in-memory SQLite with URI mode
+- Fixture-based test data creation
+- 85-100% coverage per service class
+
+**Why:**
+- Fast test execution (~5.5s for 102 tests)
+- No external API costs or dependencies
+- Reproducible test results
+- Easy to run in CI/CD
+- Clear separation: unit tests (Phase 6) vs integration tests (Phase 7)
 
 ---
 
@@ -286,14 +424,15 @@ All commits:
 de1872e - Phase 0: Setup test infrastructure
 24e76ff - Phase 1: Centralize configuration and dependencies
 204cf85 - Phase 3 (Partial): Create initial service layer
-975016b - Phase 3: Complete service layer with Conversation and Tag
+975016b - Phase 3: Complete service layer with Conversation and Tag services
 47ada98 - Phase 4 (Part 1): Refactor conversation routes to use services
 73d177a - Phase 4 (Part 2): Refactor speaker and segment routes to use services
 1c8aac8 - Phase 4 (Part 3): Refactor tag routes to use services
-4dfa527 - Phase 5 (Complete): Split routes into domain-specific router modules
+4dfa527 - Phase 5: Split routes into domain-specific router modules
+f1872da - Phase 6: Add comprehensive unit tests for service layer
 ```
 
-**Total:** 8 clean commits documenting entire refactoring journey
+**Total:** 9 clean commits documenting entire refactoring journey
 
 ---
 
@@ -302,10 +441,12 @@ de1872e - Phase 0: Setup test infrastructure
 **Test Command:**
 ```bash
 cd /home/ionut/16-transcripter
-backend/venv/bin/pytest backend/tests/test_baseline.py -v
+backend/venv/bin/pytest backend/tests/ -v
 ```
 
-**Results:** ✅ All 4 tests passing
+**Results:** ✅ All 102 tests passing (4 baseline + 98 service unit tests)
+
+**Baseline Integration Tests (4):**
 ```
 test_root_endpoint - PASSED
 test_list_conversations_empty - PASSED
@@ -313,13 +454,34 @@ test_get_conversation_not_found - PASSED
 test_list_tags - PASSED
 ```
 
-**Test Coverage:**
-- Root endpoint
-- Empty conversation list
-- 404 handling
-- Tag listing
+**Service Unit Tests (98):**
+- test_file_service.py: 15 tests ✅
+- test_speaker_service.py: 16 tests ✅
+- test_segment_service.py: 12 tests ✅
+- test_tag_service.py: 34 tests ✅
+- test_conversation_service.py: 21 tests ✅
 
-**Note:** These are baseline integration tests. Full unit tests for services would be next phase.
+**Test Execution Time:** ~5.5 seconds
+
+**Coverage Summary:**
+- **Service Layer:** Excellent coverage (85-100% per service)
+- **API Routes:** Basic integration coverage via baseline tests
+- **External APIs:** Mocked (OpenAI, WhisperX, yt-dlp)
+- **Database:** Full CRUD and relationship testing
+- **File Operations:** Tested with temporary files
+
+**Test Organization:**
+```
+backend/tests/
+├── conftest.py (shared fixtures, test database setup)
+├── test_baseline.py (4 integration tests)
+└── test_services/
+    ├── test_conversation_service.py (21 tests)
+    ├── test_file_service.py (15 tests)
+    ├── test_segment_service.py (12 tests)
+    ├── test_speaker_service.py (16 tests)
+    └── test_tag_service.py (34 tests)
+```
 
 ---
 
