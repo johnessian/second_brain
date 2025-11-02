@@ -74,8 +74,8 @@ function App() {
 
   const handleSpeakerRename = async (conversationId, originalName, friendlyName) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/conversations/${conversationId}/rename_speaker`, {
-        method: 'POST',
+      const response = await fetch(`${API_BASE_URL}/conversations/${conversationId}/speakers`, {
+        method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
