@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/conversations", tags=["speakers"])
 
 
-@router.put("/{conversation_id}/speakers", response_model=schemas.Speaker)
+@router.put("/{conversation_id}/speakers", response_model=schemas.Conversation)
 def rename_speaker(
     conversation_id: int,
     speaker_rename: schemas.SpeakerRenameRequest,
@@ -25,6 +25,8 @@ def rename_speaker(
 ):
     """Rename a speaker's friendly name in a conversation."""
     speaker_service = SpeakerService(db)
+    conversation_service = ConversationService(db)
+
     speaker = speaker_service.rename_speaker(
         conversation_id,
         speaker_rename.original_name,
@@ -37,7 +39,8 @@ def rename_speaker(
             detail=f"Speaker '{speaker_rename.original_name}' not found in conversation {conversation_id}"
         )
 
-    return speaker
+    conversation = conversation_service.get_by_id(conversation_id)
+    return conversation
 
 
 @router.delete("/{conversation_id}/speakers/{speaker_id}", response_model=schemas.Conversation)
