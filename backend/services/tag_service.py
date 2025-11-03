@@ -46,7 +46,7 @@ class TagService:
         Returns:
             Tag object or None if not found
         """
-        return self.db.query(Tag).get(tag_id)
+        return self.db.get(Tag, tag_id)
 
     def create_tag(
         self,
@@ -189,7 +189,7 @@ class TagService:
         Returns:
             List of assigned Tag objects or None if conversation not found
         """
-        conversation = self.db.query(Conversation).get(conversation_id)
+        conversation = self.db.get(Conversation, conversation_id)
 
         if not conversation:
             return None
@@ -258,7 +258,7 @@ class TagService:
         Returns:
             List of remaining Tag objects or None if not found
         """
-        conversation = self.db.query(Conversation).get(conversation_id)
+        conversation = self.db.get(Conversation, conversation_id)
         tag = self.get_by_id(tag_id)
 
         if not conversation or not tag:

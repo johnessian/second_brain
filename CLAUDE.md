@@ -70,15 +70,48 @@ npm build
 
 ## Architecture
 
-### Backend Structure
+### Backend Structure (Modular)
 
-- **main.py** - FastAPI application with all API endpoints
-- **models.py** - SQLAlchemy models (Conversation, Speaker, TranscriptSegment, Tag)
-- **schemas.py** - Pydantic schemas for request/response validation
+**Core Application:**
+- **main.py** (70 lines) - FastAPI app setup, CORS config, router registration, error handling
+- **config.py** - Centralized configuration with Pydantic Settings
+- **dependencies.py** - Dependency injection functions (get_db)
 - **database.py** - SQLAlchemy database setup and session management
+- **models.py** - SQLAlchemy ORM models (Conversation, Speaker, TranscriptSegment, Tag)
+- **schemas.py** - Pydantic schemas for request/response validation
+
+**Service Layer** (business logic):
+- **services/conversation_service.py** - Conversation CRUD, transcription processing, title/summary generation
+- **services/speaker_service.py** - Speaker rename, merge, delete operations
+- **services/segment_service.py** - Segment reassignment and deletion
+- **services/tag_service.py** - Tag hierarchy management and conversation-tag assignments
+- **services/file_service.py** - File upload, download, and cleanup operations
+
+**Router Layer** (API endpoints):
+- **routers/conversations.py** - Conversation endpoints (upload, regenerate, summarize, delete)
+- **routers/speakers.py** - Speaker management endpoints (rename, merge, delete)
+- **routers/segments.py** - Segment operations endpoints (reassign, delete)
+- **routers/tags.py** - Tag management and tag-conversation assignment endpoints
+
+**Utilities & Middleware:**
+- **utils/exceptions.py** - Custom exception classes for domain errors
+- **middleware/error_handler.py** - Global exception handling middleware
+
+**External Integrations:**
 - **transcription.py** - WhisperX integration for audio transcription and speaker diarization
 - **summarization.py** - OpenAI API integration for generating conversation summaries and titles
 - **prompts.py** - Prompt templates for LLM summarization
+- **google_drive.py** - Google Drive API integration (optional)
+
+**Testing** (139 tests, 82% coverage):
+- **tests/conftest.py** - Shared test fixtures and database setup
+- **tests/test_baseline.py** - 4 baseline integration tests
+- **tests/test_services/** - 98 service unit tests (one file per service)
+- **tests/test_integration/** - 37 integration tests (workflows, speaker ops, tag ops, error handling)
+
+**Development Tools:**
+- **run_tests.sh** - CI/CD test runner with 75% coverage enforcement
+- **test.sh** - Quick development test runner
 - **migrations/** - Alembic migrations for database schema changes
 
 ### Data Model

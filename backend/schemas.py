@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 import datetime
 from typing import Optional, List
 
@@ -10,23 +10,20 @@ class TagCreate(TagBase):
     name: str
     parent_id: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TagUpdate(BaseModel):
     name: Optional[str] = None
     parent_id: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class Tag(TagBase):
     id: int
     parent_id: Optional[int] = None
     is_special: bool
 
-    class Config:
-        from_attributes = True # Changed from orm_mode = True for Pydantic v2
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Speaker Schemas ---
 class SpeakerBase(BaseModel):
@@ -40,8 +37,7 @@ class Speaker(SpeakerBase):
     id: int
     conversation_id: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Transcript Segment Schemas ---
 class TranscriptSegmentBase(BaseModel):
@@ -57,8 +53,7 @@ class TranscriptSegment(TranscriptSegmentBase):
     speaker_id: int
     conversation_id: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Segment Reassignment Schema ---
 class SegmentReassign(BaseModel):
@@ -99,14 +94,12 @@ class Conversation(ConversationBase):
     transcript_segments: List[TranscriptSegment] = []
     tags: List[Tag] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ConversationWithTags(ConversationBase):
     id: int
     tags: list[Tag]
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Specific response for upload
 class ConversationUploadResponse(BaseModel):
@@ -115,8 +108,7 @@ class ConversationUploadResponse(BaseModel):
     original_filename: Optional[str]
     file_path: Optional[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Speaker renaming request
 class SpeakerRenameRequest(BaseModel):
