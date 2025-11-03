@@ -5,6 +5,8 @@ Registers all router modules and configures the application.
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import logging
 from dotenv import load_dotenv
 
@@ -15,6 +17,11 @@ from backend import models, database
 from backend.config import settings
 from backend import transcription
 from backend.routers import conversations, speakers, segments, tags
+from backend.middleware import (
+    global_exception_handler,
+    validation_exception_handler,
+    http_exception_handler,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -28,6 +35,11 @@ app = FastAPI(
     description="API for managing audio transcriptions, summaries, and searches.",
     version="0.1.0",
 )
+
+# Register exception handlers (must be before CORS middleware)
+app.add_exception_handler(Exception, global_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 
 # CORS Configuration
 app.add_middleware(
