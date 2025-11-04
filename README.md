@@ -36,6 +36,59 @@ See the detailed PRD for full requirements.
 4.  Install dependencies: `npm install` (or `yarn install`)
 5.  Start the development server: `npm start` (or `yarn start`, or `npm run dev` for Vite)
 
+## Development Tools
+
+### Endpoint Audit Tool
+
+The endpoint audit tool helps ensure all API endpoints are properly migrated during refactoring. It extracts and compares FastAPI endpoints across files and directories.
+
+**Usage:**
+
+```bash
+# List all endpoints in a file or directory
+python dev/tools/audit_endpoints.py list backend/routers/
+
+# Compare old vs new implementation
+python dev/tools/audit_endpoints.py compare backend/main_old.py backend/routers/
+
+# Generate detailed migration report
+python dev/tools/audit_endpoints.py compare backend/main_old.py backend/routers/ --report
+```
+
+**When to use:**
+- Before major refactoring: Create baseline endpoint inventory
+- After refactoring: Verify 100% endpoint migration
+- During code reviews: Validate no endpoints were accidentally removed
+- In CI/CD: Automate endpoint coverage checks
+
+**Example output:**
+```
+✅ MIGRATED (24 endpoints):
+  GET    /conversations/
+  POST   /conversations/upload_audio
+  ...
+
+❌ MISSING IN NEW CODE (0 endpoints):
+  (none)
+
+✅ All endpoints accounted for!
+```
+
+See `dev/templates/refactoring-checklist.md` for a complete refactoring workflow that uses this tool.
+
+### Refactoring Checklist
+
+When performing major refactorings, follow the checklist template at:
+```
+dev/templates/refactoring-checklist.md
+```
+
+This template ensures:
+- All endpoints are tracked and migrated
+- Tests pass at each phase
+- Documentation is updated
+- No functionality is accidentally lost
+
 ## TODO
 
 *   Implement backend API endpoints (upload, transcription, diarization, speaker renaming, summarization, tagging, search).

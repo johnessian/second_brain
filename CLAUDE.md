@@ -103,11 +103,11 @@ npm build
 - **prompts.py** - Prompt templates for LLM summarization
 - **google_drive.py** - Google Drive API integration (optional)
 
-**Testing** (139 tests, 82% coverage):
+**Testing** (146 tests, 82%+ coverage):
 - **tests/conftest.py** - Shared test fixtures and database setup
 - **tests/test_baseline.py** - 4 baseline integration tests
 - **tests/test_services/** - 98 service unit tests (one file per service)
-- **tests/test_integration/** - 37 integration tests (workflows, speaker ops, tag ops, error handling)
+- **tests/test_integration/** - 44 integration tests (workflows, speaker ops, tag ops, error handling, export ops)
 
 **Development Tools:**
 - **run_tests.sh** - CI/CD test runner with 75% coverage enforcement
@@ -154,38 +154,42 @@ Required in `backend/.env`:
 
 ### Key API Endpoints
 
-**Conversation Management:**
-- `GET /conversations/` - List all conversations
+**Total: 25 endpoints across 5 routers**
+
+**System:**
+- `GET /` - API root endpoint (health check)
+
+**Conversation Management:** (11 endpoints)
+- `GET /conversations/` - List all conversations with pagination
 - `GET /conversations/{id}` - Get conversation details with segments and speakers
-- `POST /conversations/upload_audio` - Upload audio file
+- `POST /conversations/upload_audio` - Upload audio file for transcription
 - `POST /conversations/upload_audio_url` - Download and transcribe from URL
 - `POST /conversations/upload_youtube` - Download and transcribe YouTube video
 - `POST /conversations/{id}/regenerate` - Re-transcribe with optional language parameter
+- `POST /conversations/{id}/summarize` - Generate AI summary
+- `POST /conversations/{id}/regenerate_title` - Regenerate AI-generated title
+- `POST /conversations/{id}/regenerate_summary` - Regenerate AI-generated summary
+- `POST /conversations/{id}/save-to-gdrive` - Export transcript to Google Drive (SRT format)
 - `DELETE /conversations/{id}` - Delete conversation and audio file
 
-**Speaker Management:**
+**Speaker Management:** (3 endpoints)
 - `PUT /conversations/{id}/speakers` - Rename speaker (update friendly_name)
-- `POST /conversations/{id}/speakers/{source_id}/merge` - Merge speakers
-- `DELETE /conversations/{id}/speakers/{id}` - Delete speaker and segments
+- `POST /conversations/{id}/speakers/{source_id}/merge` - Merge two speakers
+- `DELETE /conversations/{id}/speakers/{id}` - Delete speaker and associated segments
 
-**Segment Management:**
+**Segment Management:** (2 endpoints)
 - `POST /conversations/{id}/segments/{segment_id}/reassign` - Reassign segment to different speaker
-- `DELETE /conversations/{id}/segments/{segment_id}` - Delete segment
+- `DELETE /conversations/{id}/segments/{segment_id}` - Delete transcript segment
 
-**Summarization:**
-- `POST /conversations/{id}/summarize` - Generate summary
-- `POST /conversations/{id}/regenerate_title` - Regenerate title
-- `POST /conversations/{id}/regenerate_summary` - Regenerate summary
-
-**Tag Management:**
-- `GET /tags` - Get all tags (hierarchical tree)
+**Tag Management:** (8 endpoints)
+- `GET /tags` - Get all tags (hierarchical tree structure)
 - `POST /tags/` - Create new tag
-- `PATCH /tags/{id}` - Update tag (name or parent)
+- `PATCH /tags/{id}` - Update tag name or parent
 - `DELETE /tags/{id}` - Delete tag (must have no children or conversations)
-- `GET /conversations/{id}/tags` - Get conversation's tags
+- `GET /conversations/{id}/tags` - Get tags assigned to conversation
 - `POST /conversations/{id}/tags` - Assign tags to conversation
 - `DELETE /conversations/{id}/tags/{tag_id}` - Remove tag from conversation
-- `GET /tags/{id}/conversations` - Get conversations with specific tag
+- `GET /tags/{id}/conversations` - Get all conversations with specific tag
 
 ## Important Notes
 
