@@ -88,6 +88,7 @@ npm build
 - **services/file_service.py** - File upload, download, and cleanup operations
 
 **Router Layer** (API endpoints):
+- **routers/health.py** - Health check endpoints (liveness, readiness probes)
 - **routers/conversations.py** - Conversation endpoints (upload, regenerate, summarize, delete)
 - **routers/speakers.py** - Speaker management endpoints (rename, merge, delete)
 - **routers/segments.py** - Segment operations endpoints (reassign, delete)
@@ -103,11 +104,11 @@ npm build
 - **prompts.py** - Prompt templates for LLM summarization
 - **google_drive.py** - Google Drive API integration (optional)
 
-**Testing** (146 tests, 82%+ coverage):
+**Testing** (149 tests, 82%+ coverage):
 - **tests/conftest.py** - Shared test fixtures and database setup
 - **tests/test_baseline.py** - 4 baseline integration tests
 - **tests/test_services/** - 98 service unit tests (one file per service)
-- **tests/test_integration/** - 44 integration tests (workflows, speaker ops, tag ops, error handling, export ops)
+- **tests/test_integration/** - 47 integration tests (workflows, speaker ops, tag ops, error handling, export ops, health checks)
 
 **Development Tools:**
 - **run_tests.sh** - CI/CD test runner with 75% coverage enforcement
@@ -154,10 +155,14 @@ Required in `backend/.env`:
 
 ### Key API Endpoints
 
-**Total: 25 endpoints across 5 routers**
+**Total: 27 endpoints across 6 routers**
 
 **System:**
-- `GET /` - API root endpoint (health check)
+- `GET /` - API root endpoint (welcome message)
+
+**Health Checks:**
+- `GET /health` - Liveness probe (application is running)
+- `GET /health/ready` - Readiness probe (can serve traffic, checks DB and models)
 
 **Conversation Management:** (11 endpoints)
 - `GET /conversations/` - List all conversations with pagination
