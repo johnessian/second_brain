@@ -426,6 +426,81 @@ class ConversationService:
         logger.info(f"Deleted conversation {conversation_id}")
         return True
 
+    def generate_srt_transcript(
+        self,
+        conversation_id: int,
+        date: str,
+        time: str
+    ) -> tuple[str, str]:
+        """
+        Generate SRT-formatted transcript for Google Drive export.
+
+        Args:
+            conversation_id: ID of the conversation
+            date: Date string in YYYY-MM-DD format
+            time: Time string in HH:MM format
+
+        Returns:
+            Tuple of (srt_content, filename)
+
+        Raises:
+            ValueError: If conversation not found or has no segments
+        """
+        conversation = self.get_by_id(conversation_id)
+
+        if not conversation:
+            raise ValueError(f"Conversation {conversation_id} not found")
+
+        if not conversation.transcript_segments:
+            raise ValueError("Conversation has no transcript segments")
+
+        # Helper to format time for SRT
+        def format_srt_time(seconds: str) -> str:
+            total_seconds = float(seconds)
+            hours = int(total_seconds // 3600)
+            minutes = int((total_seconds % 3600) // 60)
+            secs = int(total_seconds % 60)
+            millis = int((total_seconds % 1) * 1000)
+            return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+        # Helper to get speaker name
+        def get_speaker_name(speaker) -> str:
+            if not speaker:
+                return "Unknown"
+            return speaker.friendly_name or speaker.original_name
+
+        # Generate SRT content
+        sorted_segments = sorted(
+            conversation.transcript_segments,
+            key=lambda seg: float(seg.start_time)
+        )
+
+        srt_lines = []
+        for index, segment in enumerate(sorted_segments, 1):
+            start_time = format_srt_time(segment.start_time)
+            end_time = format_srt_time(segment.end_time)
+            speaker_name = get_speaker_name(segment.speaker)
+
+            srt_lines.append(f"{index}")
+            srt_lines.append(f"{start_time} --> {end_time}")
+            srt_lines.append(f"{speaker_name}: {segment.text}")
+            srt_lines.append("")  # Blank line between entries
+
+        srt_content = "\n".join(srt_lines)
+
+        # Sanitize conversation title for filename
+        title = conversation.title or "Untitled"
+        sanitized_title = title.replace(" ", "_").replace("/", "_").replace("\\", "_")
+        # Remove any other problematic characters
+        sanitized_title = "".join(c for c in sanitized_title if c.isalnum() or c in "_.:-")
+        sanitized_title = sanitized_title[:100]  # Limit length
+
+        # Generate filename: YYYY-MM-DD_HH:MM_Title.srt.txt
+        filename = f"{date}_{time}_{sanitized_title}.srt.txt"
+
+        logger.info(f"Generated SRT transcript for conversation {conversation_id}: {filename}")
+        return srt_content, filename
+
     def _get_transcript_text(self, conversation: Conversation) -> str:
         """
         Helper to format transcript text.

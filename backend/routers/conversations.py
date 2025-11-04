@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 import logging
 
-from backend import schemas
+from backend import schemas, google_drive
 from backend.dependencies import get_db
 from backend.services.conversation_service import ConversationService
 from backend.services.file_service import FileService
@@ -288,3 +288,57 @@ def delete_conversation(
         raise HTTPException(status_code=404, detail="Conversation not found")
 
     return {"success": True, "message": f"Conversation {conversation_id} deleted successfully"}
+
+
+@router.post("/{conversation_id}/save-to-gdrive", response_model=schemas.SaveToGoogleDriveResponse)
+def save_to_google_drive(
+    conversation_id: int,
+    request_data: schemas.SaveToGoogleDriveRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Save conversation transcript to Google Drive in SRT format.
+
+    Args:
+        conversation_id: The ID of the conversation
+        request_data: Date and time for the filename (YYYY-MM-DD and HH:MM)
+
+    Returns:
+        SaveToGoogleDriveResponse with success status, message, and optional file_id/web_link
+    """
+    conversation_service = ConversationService(db)
+
+    try:
+        # Generate SRT transcript using service
+        srt_content, filename = conversation_service.generate_srt_transcript(
+            conversation_id,
+            request_data.date,
+            request_data.time
+        )
+
+        # Upload to Google Drive
+        result = google_drive.upload_to_drive(filename, srt_content, mime_type='text/plain')
+
+        if result['success']:
+            logger.info(f"Successfully saved conversation {conversation_id} to Google Drive")
+            return schemas.SaveToGoogleDriveResponse(
+                success=True,
+                message=f"Successfully saved transcript to Google Drive as {filename}",
+                file_id=result.get('file_id'),
+                web_link=result.get('web_link')
+            )
+        else:
+            error_message = result.get('error', 'Unknown error')
+            logger.error(f"Failed to save conversation {conversation_id} to Google Drive: {error_message}")
+            return schemas.SaveToGoogleDriveResponse(
+                success=False,
+                message=f"Failed to save to Google Drive: {error_message}"
+            )
+
+    except ValueError as e:
+        # Handle conversation not found or no segments errors
+        logger.warning(f"Validation error for conversation {conversation_id}: {e}")
+        raise HTTPException(status_code=404 if "not found" in str(e) else 400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error saving conversation {conversation_id} to Google Drive: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to save to Google Drive: {str(e)}")

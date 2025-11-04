@@ -471,10 +471,46 @@ gh pr create --title "Backend Refactoring: Monolithic to Modular Architecture + 
 
 ---
 
+## Bug Fix 3: Google Drive Export Feature (Post-Refactoring) ✅
+
+**Problem:** The "Save to GDrive" feature returned 404 "Not Found" error after Phase 5 refactoring
+- Frontend correctly called: `POST /conversations/{id}/save-to-gdrive`
+- Backend route was missing: Not migrated during Phase 5 router split
+
+**Fix:** Restored the Google Drive export endpoint with improved architecture
+- **File 1:** `backend/services/conversation_service.py` (lines 429-502)
+  - Added `generate_srt_transcript()` method to service layer
+  - Encapsulates SRT formatting logic with helper functions
+  - Takes conversation_id, date, time parameters
+  - Returns tuple of (srt_content, filename)
+  - Validates conversation exists and has segments
+
+- **File 2:** `backend/routers/conversations.py` (lines 293-344)
+  - Added `save_to_google_drive()` endpoint to conversations router
+  - Path: `POST /{conversation_id}/save-to-gdrive`
+  - Uses ConversationService for SRT generation (follows service pattern)
+  - Uses google_drive.upload_to_drive() for upload
+  - Proper error handling with appropriate HTTP status codes
+
+**Architecture Improvements:**
+- Follows new service layer pattern (route → service → database)
+- Better separation of concerns than original implementation
+- Reuses existing google_drive module and schemas
+- Consistent with other conversation endpoints
+
+**Result:** Commit TBD - Fix: Restore Google Drive export endpoint after refactoring
+
+**Test Results:**
+- ✅ All 139 tests still passing
+- ✅ No regressions introduced
+- ✅ Ready to test manually with frontend
+
+---
+
 ## Optional Future Tasks (Phase 8+)
 
 ### Phase 8: Additional Features (Optional)
-- [ ] Move Google Drive route to conversations router
+- [x] Move Google Drive route to conversations router ✅ (Bug Fix 3)
 - [ ] Add remaining utility routes from main_old.py
 - [ ] Create admin router for system operations
 - [ ] Add health check endpoint
