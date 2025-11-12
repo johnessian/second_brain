@@ -93,12 +93,10 @@ function SpeakerManagement({ conversation, onSpeakerRename, onSpeakerDelete, onS
     };
 
     const handleDelete = async (speaker) => {
-        if (window.confirm(`Are you sure you want to delete speaker "${speaker.friendly_name || speaker.original_name}" and all their segments?`)) {
-            try {
-                await onSpeakerDelete(conversation.id, speaker.id);
-            } catch (error) {
-                console.error('Failed to delete speaker:', error);
-            }
+        try {
+            await onSpeakerDelete(conversation.id, speaker.id);
+        } catch (error) {
+            console.error('Failed to delete speaker:', error);
         }
     };
 
@@ -113,14 +111,12 @@ function SpeakerManagement({ conversation, onSpeakerRename, onSpeakerDelete, onS
         const targetSpeaker = conversation.speakers.find(s => s.id === parseInt(targetSpeakerId));
         if (!targetSpeaker) return;
 
-        if (window.confirm(`Are you sure you want to merge speaker "${mergingSpeaker.friendly_name || mergingSpeaker.original_name}" into "${targetSpeaker.friendly_name || targetSpeaker.original_name}"?`)) {
-            try {
-                await onSpeakerMerge(conversation.id, mergingSpeaker.id, parseInt(targetSpeakerId));
-                setMergingSpeaker(null);
-                setTargetSpeakerId('');
-            } catch (error) {
-                console.error('Failed to merge speakers:', error);
-            }
+        try {
+            await onSpeakerMerge(conversation.id, mergingSpeaker.id, parseInt(targetSpeakerId));
+            setMergingSpeaker(null);
+            setTargetSpeakerId('');
+        } catch (error) {
+            console.error('Failed to merge speakers:', error);
         }
     };
 

@@ -14,6 +14,7 @@ from backend.dependencies import get_db
 from backend.services.conversation_service import ConversationService
 from backend.services.file_service import FileService
 from backend.config import settings
+from backend.websocket_manager import websocket_manager
 
 logger = logging.getLogger(__name__)
 
@@ -40,20 +41,26 @@ def get_conversation_detail(conversation_id: int, db: Session = Depends(get_db))
     return conversation
 
 
-@router.post("/upload_audio", response_model=schemas.Conversation)
-def upload_audio(
+@router.post("/upload_audio", response_model=schemas.QueueUploadResponse)
+async def upload_audio(
     file: UploadFile = File(...),
     language: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     """
-    Upload an audio file for transcription.
+    Upload an audio file for transcription (queued).
+
+    The file will be added to the transcription queue and processed in the background.
+    Use WebSocket connection to /queue/ws for real-time progress updates.
 
     Args:
         file: The audio file to transcribe
         language: Optional language code to force transcription in a specific language.
                  If None, language will be auto-detected.
                  Supported codes: 'en' (English), 'ro' (Romanian), 'cs' (Czech)
+
+    Returns:
+        QueueUploadResponse with queue_id and position
     """
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided")
@@ -64,7 +71,8 @@ def upload_audio(
 
     # Initialize services
     file_service = FileService(UPLOAD_DIRECTORY)
-    conversation_service = ConversationService(db)
+    from backend.services.queue_service import QueueService
+    queue_service = QueueService(db)
 
     # Save uploaded file
     try:
@@ -74,39 +82,54 @@ def upload_audio(
     finally:
         file.file.close()
 
-    # Create conversation record
+    # Add to queue
     try:
-        conversation = conversation_service.create_conversation(
-            title="Untitled Conversation",
+        queue_item = queue_service.create_queue_item(
+            upload_method='file',
             original_filename=file.filename,
-            file_path=str(file_path.resolve())
+            file_path=str(file_path.resolve()),
+            language=language
         )
+
+        # Broadcast new item to WebSocket clients immediately
+        await websocket_manager.broadcast_queue_update({
+            "id": queue_item.id,
+            "conversation_id": None,
+            "upload_method": queue_item.upload_method,
+            "original_filename": queue_item.original_filename,
+            "status": queue_item.status,
+            "current_stage": queue_item.current_stage,
+            "progress_percent": queue_item.progress_percent,
+            "error_message": None,
+            "created_at": queue_item.created_at.isoformat() if queue_item.created_at else None
+        })
+
+        # Calculate position in queue
+        position = queue_service.get_pending_count()
+
+        logger.info(f"File {file.filename} added to queue at position {position}")
+
+        return schemas.QueueUploadResponse(
+            queue_id=queue_item.id,
+            position=position,
+            message=f"File added to queue at position {position}"
+        )
+
     except Exception as e:
         file_service.delete_file(str(file_path))
-        raise HTTPException(status_code=500, detail=f"Database error: {e}")
-
-    # Process transcription
-    try:
-        if not conversation_service.process_transcription(conversation, language):
-            logger.warning(f"Transcription produced no segments for conversation {conversation.id}")
-
-        # Generate title
-        conversation_service.generate_title(conversation)
-
-    except Exception as e:
-        logger.error(f"Error during transcription: {e}", exc_info=True)
-        # Continue - conversation is created, transcription can be retried
-
-    return conversation
+        raise HTTPException(status_code=500, detail=f"Failed to add to queue: {e}")
 
 
-@router.post("/upload_audio_url", response_model=schemas.Conversation)
+@router.post("/upload_audio_url", response_model=schemas.QueueUploadResponse)
 async def upload_audio_url(
     audio_data: schemas.AudioUrlUpload,
     db: Session = Depends(get_db)
 ):
     """
-    Upload an audio file from a URL for transcription.
+    Upload an audio file from a URL for transcription (queued).
+
+    The URL will be added to the transcription queue and processed in the background.
+    Use WebSocket connection to /queue/ws for real-time progress updates.
 
     Args:
         audio_data: Contains the URL to download and optional language code
@@ -115,32 +138,64 @@ async def upload_audio_url(
     if audio_data.language and audio_data.language not in ['en', 'ro', 'cs']:
         raise HTTPException(status_code=400, detail="Unsupported language code. Use 'en', 'ro', or 'cs'.")
 
-    conversation_service = ConversationService(db)
+    # Initialize queue service
+    from backend.services.queue_service import QueueService
+    queue_service = QueueService(db)
 
+    # Extract filename from URL for display purposes
+    from urllib.parse import urlparse
+    import os
+    parsed_url = urlparse(audio_data.url)
+    filename = os.path.basename(parsed_url.path) or "audio_from_url"
+
+    # Add to queue
     try:
-        conversation = await conversation_service.download_from_url(
-            audio_data.url,
-            UPLOAD_DIRECTORY,
-            audio_data.language
+        queue_item = queue_service.create_queue_item(
+            upload_method='url',
+            original_filename=filename,
+            source_url=audio_data.url,
+            language=audio_data.language
         )
 
-        if not conversation:
-            raise HTTPException(status_code=500, detail="Failed to process audio from URL")
+        # Broadcast new item to WebSocket clients immediately
+        await websocket_manager.broadcast_queue_update({
+            "id": queue_item.id,
+            "conversation_id": None,
+            "upload_method": queue_item.upload_method,
+            "original_filename": queue_item.original_filename,
+            "status": queue_item.status,
+            "current_stage": queue_item.current_stage,
+            "progress_percent": queue_item.progress_percent,
+            "error_message": None,
+            "created_at": queue_item.created_at.isoformat() if queue_item.created_at else None
+        })
 
-        return conversation
+        # Calculate position in queue
+        position = queue_service.get_pending_count()
+
+        logger.info(f"URL {audio_data.url} added to queue at position {position}")
+
+        return schemas.QueueUploadResponse(
+            queue_id=queue_item.id,
+            position=position,
+            message=f"URL added to queue at position {position}"
+        )
 
     except Exception as e:
-        logger.error(f"Error processing URL audio: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Failed to add URL to queue: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to add to queue: {e}")
 
 
-@router.post("/upload_youtube", response_model=schemas.Conversation)
+@router.post("/upload_youtube", response_model=schemas.QueueUploadResponse)
 async def upload_youtube_url(
     youtube_data: schemas.YouTubeUrlUpload,
     db: Session = Depends(get_db)
 ):
     """
-    Upload a YouTube video URL for transcription.
+    Upload a YouTube video URL for transcription (queued).
+
+    The YouTube URL will be added to the transcription queue and processed in the background.
+    Use WebSocket connection to /queue/ws for real-time progress updates.
 
     Args:
         youtube_data: Contains the YouTube URL to download and optional language code
@@ -149,27 +204,51 @@ async def upload_youtube_url(
     if youtube_data.language and youtube_data.language not in ['en', 'ro', 'cs']:
         raise HTTPException(status_code=400, detail="Unsupported language code. Use 'en', 'ro', or 'cs'.")
 
-    conversation_service = ConversationService(db)
+    # Initialize queue service
+    from backend.services.queue_service import QueueService
+    queue_service = QueueService(db)
 
+    # Extract video ID from YouTube URL for display purposes
+    import re
+    video_id_match = re.search(r'(?:v=|\/)([0-9A-Za-z_-]{11}).*', youtube_data.url)
+    filename = f"youtube_{video_id_match.group(1)}" if video_id_match else "youtube_video"
+
+    # Add to queue
     try:
-        import yt_dlp
-        conversation = await conversation_service.download_from_youtube(
-            youtube_data.url,
-            UPLOAD_DIRECTORY,
-            youtube_data.language
+        queue_item = queue_service.create_queue_item(
+            upload_method='youtube',
+            original_filename=filename,
+            source_url=youtube_data.url,
+            language=youtube_data.language
         )
 
-        if not conversation:
-            raise HTTPException(status_code=500, detail="Failed to process YouTube video")
+        # Broadcast new item to WebSocket clients immediately
+        await websocket_manager.broadcast_queue_update({
+            "id": queue_item.id,
+            "conversation_id": None,
+            "upload_method": queue_item.upload_method,
+            "original_filename": queue_item.original_filename,
+            "status": queue_item.status,
+            "current_stage": queue_item.current_stage,
+            "progress_percent": queue_item.progress_percent,
+            "error_message": None,
+            "created_at": queue_item.created_at.isoformat() if queue_item.created_at else None
+        })
 
-        return conversation
+        # Calculate position in queue
+        position = queue_service.get_pending_count()
 
-    except yt_dlp.utils.DownloadError as e:
-        logger.error(f"Error downloading YouTube video: {e}", exc_info=True)
-        raise HTTPException(status_code=400, detail=f"Failed to download YouTube video: {str(e)}")
+        logger.info(f"YouTube URL {youtube_data.url} added to queue at position {position}")
+
+        return schemas.QueueUploadResponse(
+            queue_id=queue_item.id,
+            position=position,
+            message=f"YouTube video added to queue at position {position}"
+        )
+
     except Exception as e:
-        logger.error(f"Error processing YouTube video: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Failed to add YouTube URL to queue: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to add to queue: {e}")
 
 
 @router.post("/{conversation_id}/regenerate", response_model=schemas.Conversation)

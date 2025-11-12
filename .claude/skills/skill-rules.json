@@ -1,0 +1,170 @@
+{
+    "version": "1.0",
+    "description": "Skill activation triggers for Claude Code in the Transcription application",
+    "skills": {
+        "skill-developer": {
+            "type": "domain",
+            "enforcement": "suggest",
+            "priority": "high",
+            "description": "Meta-skill for creating and managing Claude Code skills",
+            "promptTriggers": {
+                "keywords": [
+                    "skill system",
+                    "create skill",
+                    "add skill",
+                    "skill triggers",
+                    "skill rules",
+                    "hook system",
+                    "skill development",
+                    "skill-rules.json"
+                ],
+                "intentPatterns": [
+                    "(how do|how does|explain).*?skill",
+                    "(create|add|modify|build).*?skill",
+                    "skill.*?(work|trigger|activate|system)"
+                ]
+            }
+        },
+        "backend-dev-guidelines": {
+            "type": "domain",
+            "enforcement": "suggest",
+            "priority": "high",
+            "description": "FastAPI/Python backend development patterns",
+            "promptTriggers": {
+                "keywords": [
+                    "backend",
+                    "backend development",
+                    "FastAPI",
+                    "service",
+                    "repository",
+                    "route",
+                    "router",
+                    "routing",
+                    "API",
+                    "endpoint",
+                    "SQLAlchemy",
+                    "Pydantic",
+                    "schema",
+                    "database",
+                    "dependency injection",
+                    "async",
+                    "await",
+                    "queue",
+                    "background worker",
+                    "WebSocket",
+                    "real-time updates"
+                ],
+                "intentPatterns": [
+                    "(create|add|implement|build).*?(route|endpoint|API|service|repository)",
+                    "(fix|handle|debug).*?(error|exception|backend)",
+                    "(add|implement).*?(validation|error.*?handling)",
+                    "(organize|structure|refactor).*?(backend|service|API)",
+                    "(how to|best practice).*?(backend|route|service|FastAPI)"
+                ]
+            },
+            "fileTriggers": {
+                "pathPatterns": [
+                    "backend/**/*.py",
+                    "backend/routers/**/*.py",
+                    "backend/services/**/*.py",
+                    "backend/repositories/**/*.py",
+                    "backend/schemas.py",
+                    "backend/models.py",
+                    "backend/queue_worker.py",
+                    "backend/websocket_manager.py"
+                ],
+                "pathExclusions": [
+                    "**/__pycache__/**",
+                    "**/venv/**",
+                    "**/migrations/**",
+                    "**/*_test.py",
+                    "**/test_*.py"
+                ],
+                "contentPatterns": [
+                    "@app\\.",
+                    "@router\\.",
+                    "APIRouter",
+                    "FastAPI",
+                    "class.*Service",
+                    "class.*Repository",
+                    "BaseModel",
+                    "async def"
+                ]
+            }
+        },
+        "frontend-dev-guidelines": {
+            "type": "domain",
+            "enforcement": "suggest",
+            "priority": "high",
+            "description": "React/JavaScript frontend best practices",
+            "promptTriggers": {
+                "keywords": [
+                    "component",
+                    "react component",
+                    "UI",
+                    "interface",
+                    "page",
+                    "modal",
+                    "dialog",
+                    "form",
+                    "frontend",
+                    "React",
+                    "useState",
+                    "useEffect",
+                    "hook",
+                    "custom hook",
+                    "axios",
+                    "WebSocket",
+                    "real-time",
+                    "queue status"
+                ],
+                "intentPatterns": [
+                    "(create|add|make|build|update|modify|edit).*?(component|UI|page|modal|dialog|form)",
+                    "(how to|best practice).*?(component|react|hook)",
+                    "(style|design|layout).*?(component|UI)",
+                    "(fetch|load|get).*?(data|API)"
+                ]
+            },
+            "fileTriggers": {
+                "pathPatterns": [
+                    "frontend/src/**/*.js",
+                    "frontend/src/**/*.jsx",
+                    "frontend/src/components/**/*.js",
+                    "frontend/src/components/**/*.jsx",
+                    "frontend/src/hooks/**/*.js"
+                ],
+                "pathExclusions": [
+                    "**/*.test.js",
+                    "**/*.test.jsx",
+                    "**/*.spec.js",
+                    "**/node_modules/**",
+                    "**/build/**"
+                ],
+                "contentPatterns": [
+                    "import React",
+                    "useState",
+                    "useEffect",
+                    "useCallback",
+                    "useMemo",
+                    "function.*\\(.*\\).*{",
+                    "export default"
+                ]
+            }
+        }
+    },
+    "notes": {
+        "project_structure": {
+            "backend": "Modular FastAPI application with routers/, services/, middleware/, utils/",
+            "frontend": "React/JavaScript application with components/ and hooks/"
+        },
+        "recent_additions": {
+            "backend": "Queue system (queue_worker.py, queue_service.py), WebSocket support (websocket_manager.py)",
+            "frontend": "QueueStatusBar component, useWebSocket custom hook, DateTimeModal"
+        },
+        "customization": {
+            "pathPatterns": "Configured for single-service structure with backend/ and frontend/ directories",
+            "tech_stack": "FastAPI + SQLAlchemy + Pydantic + WebSockets (backend), React + axios + WebSockets (frontend)"
+        },
+        "refactoring_status": "Backend successfully refactored from monolithic to modular architecture (completed)"
+    }
+}

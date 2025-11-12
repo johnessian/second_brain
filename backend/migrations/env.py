@@ -5,9 +5,34 @@ from sqlalchemy import pool
 
 from alembic import context
 
+# Import models and load environment
+import os
+import sys
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load .env file from backend directory
+backend_dir = Path(__file__).resolve().parent.parent
+load_dotenv(backend_dir / ".env")
+
+# Add backend directory to path so we can import modules
+sys.path.insert(0, str(backend_dir))
+
+# Import models for autogenerate support
+import backend.database as database
+import backend.models as models
+
+# Use Base metadata
+Base = database.Base
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+# Set sqlalchemy.url from environment variable
+database_url = os.getenv("DATABASE_URL")
+if database_url:
+    config.set_main_option("sqlalchemy.url", database_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -16,9 +41,7 @@ if config.config_file_name is not None:
 
 # add your model's MetaData object here
 # for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

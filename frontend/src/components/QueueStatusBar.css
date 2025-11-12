@@ -1,0 +1,328 @@
+/* Queue Status Bar - Bottom fixed status bar for queue processing */
+
+.queue-status-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: #1e1e1e;
+  color: #d4d4d4;
+  border-top: 1px solid #3c3c3c;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.2);
+  z-index: 1000;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  font-size: 13px;
+}
+
+.queue-status-bar.collapsed {
+  height: 32px;
+}
+
+.queue-status-bar.expanded {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+/* Header */
+.queue-status-bar__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  height: 32px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.queue-status-bar__header:hover {
+  background-color: #2a2a2a;
+}
+
+.queue-status-bar__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.queue-status-bar__connection {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.queue-status-bar__connection.connected {
+  color: #4ec9b0; /* Teal for connected */
+}
+
+.queue-status-bar__connection.disconnected {
+  color: #f48771; /* Red for disconnected */
+}
+
+.queue-status-bar__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.queue-status-bar__button {
+  background: none;
+  border: 1px solid #3c3c3c;
+  color: #d4d4d4;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.2s;
+}
+
+.queue-status-bar__button:hover {
+  background-color: #2a2a2a;
+  border-color: #4e4e4e;
+}
+
+.queue-status-bar__button:active {
+  background-color: #383838;
+}
+
+/* Content */
+.queue-status-bar__content {
+  padding: 8px 12px 12px 12px;
+  border-top: 1px solid #3c3c3c;
+}
+
+.queue-status-bar__empty {
+  text-align: center;
+  padding: 20px;
+  color: #858585;
+  font-style: italic;
+}
+
+.queue-status-bar__items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 350px;
+  overflow-y: auto;
+}
+
+/* Queue Item */
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background-color: #252526;
+  border-left: 3px solid transparent;
+  border-radius: 2px;
+  transition: all 0.2s;
+}
+
+.queue-item:hover {
+  background-color: #2a2d2e;
+}
+
+/* Queue Item States */
+.queue-item--pending {
+  border-left-color: #858585; /* Gray for pending */
+}
+
+.queue-item--processing {
+  border-left-color: #4ec9b0; /* Teal for processing */
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.queue-item--completed {
+  border-left-color: #89d185; /* Green for completed */
+}
+
+.queue-item--failed {
+  border-left-color: #f48771; /* Red for failed */
+}
+
+.queue-item--cancelled {
+  border-left-color: #ce9178; /* Orange for cancelled */
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* Queue Item Icon */
+.queue-item__icon {
+  font-size: 16px;
+  line-height: 1;
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.queue-item--pending .queue-item__icon {
+  color: #858585;
+}
+
+.queue-item--processing .queue-item__icon {
+  color: #4ec9b0;
+}
+
+.queue-item--completed .queue-item__icon {
+  color: #89d185;
+}
+
+.queue-item--failed .queue-item__icon {
+  color: #f48771;
+}
+
+.queue-item--cancelled .queue-item__icon {
+  color: #ce9178;
+}
+
+/* Queue Item Info */
+.queue-item__info {
+  flex: 1;
+  min-width: 0; /* Allow text truncation */
+}
+
+.queue-item__filename {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-item__stage {
+  font-size: 11px;
+  color: #858585;
+  margin-top: 2px;
+}
+
+.queue-item__error {
+  font-size: 11px;
+  color: #f48771;
+  margin-top: 2px;
+  font-style: italic;
+}
+
+/* Progress Bar */
+.queue-item__progress {
+  position: relative;
+  width: 120px;
+  height: 16px;
+  background-color: #3c3c3c;
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.queue-item__progress-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #4ec9b0 0%, #4ec9b0 100%);
+  transition: width 0.3s ease;
+}
+
+.queue-item__progress-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Queue Item Actions */
+.queue-item__actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.queue-item__button {
+  background: none;
+  border: 1px solid #3c3c3c;
+  color: #d4d4d4;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.queue-item__button:hover {
+  background-color: #2a2a2a;
+  border-color: #4e4e4e;
+}
+
+.queue-item__button--cancel:hover {
+  background-color: #ce9178;
+  border-color: #ce9178;
+  color: #1e1e1e;
+}
+
+.queue-item__button--retry:hover {
+  background-color: #4ec9b0;
+  border-color: #4ec9b0;
+  color: #1e1e1e;
+}
+
+.queue-item__button--remove {
+  font-size: 16px;
+  padding: 2px 6px;
+  line-height: 1;
+}
+
+.queue-item__button--remove:hover {
+  background-color: #f48771;
+  border-color: #f48771;
+  color: #1e1e1e;
+}
+
+/* Scrollbar styling for queue items */
+.queue-status-bar__items::-webkit-scrollbar {
+  width: 10px;
+}
+
+.queue-status-bar__items::-webkit-scrollbar-track {
+  background: #1e1e1e;
+}
+
+.queue-status-bar__items::-webkit-scrollbar-thumb {
+  background: #3c3c3c;
+  border-radius: 5px;
+}
+
+.queue-status-bar__items::-webkit-scrollbar-thumb:hover {
+  background: #4e4e4e;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .queue-item {
+    flex-wrap: wrap;
+  }
+
+  .queue-item__progress {
+    width: 100%;
+    margin-top: 8px;
+  }
+
+  .queue-item__actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+}

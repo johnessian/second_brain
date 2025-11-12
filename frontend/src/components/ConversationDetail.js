@@ -195,12 +195,16 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
         if (highlightedSegmentId && segmentRefs.current[highlightedSegmentId] && transcriptContainerRef.current) {
             const element = segmentRefs.current[highlightedSegmentId];
             const container = transcriptContainerRef.current;
-            
-            // Calculate position to scroll to
-            const elementTop = element.offsetTop;
+
+            // Get element's position relative to the container using getBoundingClientRect
+            const elementRect = element.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+
+            // Calculate the element's position within the scrollable area
+            const elementTop = elementRect.top - containerRect.top + container.scrollTop;
             const containerScrollTop = container.scrollTop;
             const containerHeight = container.clientHeight;
-            
+
             // Scroll if element is not visible
             if (elementTop < containerScrollTop || elementTop > containerScrollTop + containerHeight) {
                 container.scrollTop = elementTop - containerHeight / 4; // Position element at 1/4 from the top
@@ -262,7 +266,6 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
             }
         } catch (error) {
             console.error('Error regenerating title:', error);
-            alert('Failed to regenerate title. Please try again.');
         } finally {
             setIsRegeneratingTitle(false);
         }
@@ -279,7 +282,6 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
             }
         } catch (error) {
             console.error('Error regenerating summary:', error);
-            alert('Failed to regenerate summary. Please try again.');
         } finally {
             setIsRegeneratingSummary(false);
         }
@@ -321,10 +323,11 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
         const srtContent = convertToSRT();
 
         navigator.clipboard.writeText(srtContent)
-            .then(() => alert('Transcript copied to clipboard in SRT format!'))
+            .then(() => {
+                console.log('Transcript copied to clipboard in SRT format');
+            })
             .catch(err => {
                 console.error('Failed to copy transcript:', err);
-                alert('Failed to copy transcript.');
             });
     };
 
@@ -503,7 +506,6 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
             setShowReassignDropdown(null);
         } catch (error) {
             console.error('Error reassigning segment:', error);
-            alert('Failed to reassign segment. Please try again.');
         } finally {
             setIsProcessing(false);
         }
@@ -524,7 +526,6 @@ function ConversationDetail({ conversation, onBack, onSpeakerRename, onSpeakerDe
             }
         } catch (error) {
             console.error('Error deleting segment:', error);
-            alert('Failed to delete segment. Please try again.');
         } finally {
             setIsProcessing(false);
         }

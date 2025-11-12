@@ -108,7 +108,6 @@ function TagsPage() {
   };
 
   const handleDeleteTag = async (tagId) => {
-    if (!window.confirm('Delete this tag?')) return;
     setLoading(true);
     setError(null);
     try {

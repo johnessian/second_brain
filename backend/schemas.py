@@ -148,3 +148,56 @@ class SaveToGoogleDriveResponse(BaseModel):
     message: str
     file_id: Optional[str] = None
     web_link: Optional[str] = None
+
+# --- Transcription Queue Schemas ---
+class QueueItemBase(BaseModel):
+    """Base schema for queue items"""
+    upload_method: str  # 'file', 'url', 'youtube'
+    original_filename: str
+    language: Optional[str] = None
+
+class QueueItemCreate(QueueItemBase):
+    """Schema for creating a new queue item"""
+    file_path: Optional[str] = None
+    source_url: Optional[str] = None
+
+class QueueItemResponse(QueueItemBase):
+    """Schema for queue item responses to frontend"""
+    id: int
+    conversation_id: Optional[int] = None
+    file_path: Optional[str] = None
+    source_url: Optional[str] = None
+    status: str
+    current_stage: Optional[str] = None
+    progress_percent: int
+    error_message: Optional[str] = None
+    created_at: datetime.datetime
+    started_at: Optional[datetime.datetime] = None
+    completed_at: Optional[datetime.datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+class QueueItemUpdate(BaseModel):
+    """Schema for updating queue item status"""
+    status: Optional[str] = None
+    current_stage: Optional[str] = None
+    progress_percent: Optional[int] = None
+    error_message: Optional[str] = None
+    conversation_id: Optional[int] = None
+    started_at: Optional[datetime.datetime] = None
+    completed_at: Optional[datetime.datetime] = None
+
+class QueueStatusUpdate(BaseModel):
+    """Schema for WebSocket status broadcasts"""
+    id: int
+    status: str
+    current_stage: Optional[str] = None
+    progress_percent: int
+    error_message: Optional[str] = None
+    conversation_id: Optional[int] = None
+
+class QueueUploadResponse(BaseModel):
+    """Response after successfully queuing an upload"""
+    queue_id: int
+    position: int
+    message: str

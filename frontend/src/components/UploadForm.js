@@ -78,23 +78,6 @@ const inputStyle = {
     width: '100%'
 };
 
-const progressContainerStyle = {
-    width: '100%',
-    height: '8px',
-    backgroundColor: '#e0e0e0',
-    borderRadius: '4px',
-    overflow: 'hidden',
-    marginTop: '10px'
-};
-
-const progressBarStyle = (progress) => ({
-    height: '100%',
-    width: `${progress}%`,
-    backgroundColor: '#007bff',
-    borderRadius: '4px',
-    transition: 'width 0.3s ease'
-});
-
 const errorMessageStyle = {
     color: '#dc3545',
     marginTop: '10px',
@@ -115,27 +98,23 @@ function UploadForm({ onUploadSuccess }) {
     const [selectedLanguage, setSelectedLanguage] = useState('');
     const [uploadStatus, setUploadStatus] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
-    const [progress, setProgress] = useState(0);
 
     const handleFileChange = (event) => {
         setSelectedFile(event.target.files[0]);
         setUploadStatus('');
         setErrorMessage('');
-        setProgress(0);
     };
 
     const handleUrlChange = (event) => {
         setAudioUrl(event.target.value);
         setUploadStatus('');
         setErrorMessage('');
-        setProgress(0);
     };
 
     const handleYoutubeUrlChange = (event) => {
         setYoutubeUrl(event.target.value);
         setUploadStatus('');
         setErrorMessage('');
-        setProgress(0);
     };
 
     const handleLanguageChange = (event) => {
@@ -146,7 +125,6 @@ function UploadForm({ onUploadSuccess }) {
         setActiveTab(tab);
         setUploadStatus('');
         setErrorMessage('');
-        setProgress(0);
     };
 
     const handleFileUpload = async (event) => {
@@ -165,41 +143,38 @@ function UploadForm({ onUploadSuccess }) {
 
         setUploadStatus('uploading');
         setErrorMessage('');
-        setProgress(10); // Start progress
 
         try {
             const response = await axios.post(`${API_BASE_URL}/conversations/upload_audio`, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
-                },
-                onUploadProgress: (progressEvent) => {
-                    // Calculate upload progress
-                    const uploadPercentage = Math.round(
-                        (progressEvent.loaded * 50) / progressEvent.total
-                    );
-                    setProgress(uploadPercentage); // Up to 50% for upload
                 }
             });
-            
-            // Set progress to 100% when transcription is complete
-            setProgress(100);
+
+            // Response contains: { queue_id, position, message }
+            const { message } = response.data;
+
             setUploadStatus('success');
-            console.log('Upload successful:', response.data);
+            setErrorMessage(''); // Clear any previous errors
+            console.log('File added to queue:', response.data);
+
+            // Show success message with position
+            setErrorMessage(`✓ ${message}. Processing will begin shortly. Check the queue status bar at the bottom.`);
+
+            // Clear form for next upload
             setSelectedFile(null);
             setSelectedLanguage('');
-            if (onUploadSuccess) {
-                onUploadSuccess(response.data);
-            }
+
+            // Clear success message after 5 seconds
             setTimeout(() => {
                 setUploadStatus('');
-                setProgress(0);
-            }, 3000);
+                setErrorMessage('');
+            }, 5000);
         } catch (error) {
             setUploadStatus('error');
             const errorMsg = error.response?.data?.detail || error.message || 'Upload failed';
             setErrorMessage(errorMsg);
             console.error('Upload error:', error);
-            setProgress(0);
         }
     };
 
@@ -213,44 +188,37 @@ function UploadForm({ onUploadSuccess }) {
 
         setUploadStatus('uploading');
         setErrorMessage('');
-        setProgress(10); // Start progress
 
         try {
-            // Simulate download progress
-            const progressInterval = setInterval(() => {
-                setProgress(prev => {
-                    if (prev >= 90) {
-                        clearInterval(progressInterval);
-                        return 90;
-                    }
-                    return prev + 5;
-                });
-            }, 300);
-
             const response = await axios.post(`${API_BASE_URL}/conversations/upload_audio_url`, {
                 url: audioUrl,
                 language: selectedLanguage || undefined
             });
-            
-            clearInterval(progressInterval);
-            setProgress(100);
+
+            // Response contains: { queue_id, position, message }
+            const { message } = response.data;
+
             setUploadStatus('success');
-            console.log('URL upload successful:', response.data);
+            setErrorMessage(''); // Clear any previous errors
+            console.log('URL added to queue:', response.data);
+
+            // Show success message with position
+            setErrorMessage(`✓ ${message}. Processing will begin shortly. Check the queue status bar at the bottom.`);
+
+            // Clear form for next upload
             setAudioUrl('');
             setSelectedLanguage('');
-            if (onUploadSuccess) {
-                onUploadSuccess(response.data);
-            }
+
+            // Clear success message after 5 seconds
             setTimeout(() => {
                 setUploadStatus('');
-                setProgress(0);
-            }, 3000);
+                setErrorMessage('');
+            }, 5000);
         } catch (error) {
             setUploadStatus('error');
             const errorMsg = error.response?.data?.detail || error.message || 'URL processing failed';
             setErrorMessage(errorMsg);
             console.error('URL upload error:', error);
-            setProgress(0);
         }
     };
 
@@ -271,45 +239,37 @@ function UploadForm({ onUploadSuccess }) {
 
         setUploadStatus('uploading');
         setErrorMessage('');
-        setProgress(5); // Start progress
 
         try {
-            // YouTube processing takes longer, so we simulate a slower progress
-            const progressInterval = setInterval(() => {
-                setProgress(prev => {
-                    if (prev >= 85) {
-                        clearInterval(progressInterval);
-                        return 85;
-                    }
-                    // Slower progress for YouTube as it involves download + extraction
-                    return prev + (prev < 30 ? 2 : 1);
-                });
-            }, 500);
-
             const response = await axios.post(`${API_BASE_URL}/conversations/upload_youtube`, {
                 url: youtubeUrl,
                 language: selectedLanguage || undefined
             });
-            
-            clearInterval(progressInterval);
-            setProgress(100);
+
+            // Response contains: { queue_id, position, message }
+            const { message } = response.data;
+
             setUploadStatus('success');
-            console.log('YouTube upload successful:', response.data);
+            setErrorMessage(''); // Clear any previous errors
+            console.log('YouTube added to queue:', response.data);
+
+            // Show success message with position
+            setErrorMessage(`✓ ${message}. Processing will begin shortly. Check the queue status bar at the bottom.`);
+
+            // Clear form for next upload
             setYoutubeUrl('');
             setSelectedLanguage('');
-            if (onUploadSuccess) {
-                onUploadSuccess(response.data);
-            }
+
+            // Clear success message after 5 seconds
             setTimeout(() => {
                 setUploadStatus('');
-                setProgress(0);
-            }, 3000);
+                setErrorMessage('');
+            }, 5000);
         } catch (error) {
             setUploadStatus('error');
             const errorMsg = error.response?.data?.detail || error.message || 'YouTube processing failed';
             setErrorMessage(errorMsg);
             console.error('YouTube upload error:', error);
-            setProgress(0);
         }
     };
 
@@ -360,24 +320,17 @@ function UploadForm({ onUploadSuccess }) {
                             ))}
                         </select>
                     </div>
-                    
-                    {/* Progress Bar */}
-                    {uploadStatus === 'uploading' && (
-                        <div style={progressContainerStyle}>
-                            <div style={progressBarStyle(progress)}></div>
-                        </div>
-                    )}
-                    
-                    <button 
-                        type="submit" 
+
+                    <button
+                        type="submit"
                         style={uploadStatus === 'uploading' ? disabledButtonStyle : buttonStyle}
                         disabled={!selectedFile || uploadStatus === 'uploading'}
                     >
-                        {uploadStatus === 'uploading' ? 'Processing...' : 'Upload'}
+                        {uploadStatus === 'uploading' ? 'Adding to queue...' : 'Upload'}
                     </button>
                 </form>
             )}
-            
+
             {/* URL Upload Form */}
             {activeTab === 'url' && (
                 <form onSubmit={handleUrlUpload} style={formStyle}>
@@ -390,8 +343,8 @@ function UploadForm({ onUploadSuccess }) {
                         required
                     />
                     <div style={inputGroupStyle}>
-                        <select 
-                            value={selectedLanguage} 
+                        <select
+                            value={selectedLanguage}
                             onChange={handleLanguageChange}
                             style={selectStyle}
                         >
@@ -402,24 +355,17 @@ function UploadForm({ onUploadSuccess }) {
                             ))}
                         </select>
                     </div>
-                    
-                    {/* Progress Bar */}
-                    {uploadStatus === 'uploading' && (
-                        <div style={progressContainerStyle}>
-                            <div style={progressBarStyle(progress)}></div>
-                        </div>
-                    )}
-                    
-                    <button 
-                        type="submit" 
+
+                    <button
+                        type="submit"
                         style={uploadStatus === 'uploading' ? disabledButtonStyle : buttonStyle}
                         disabled={!audioUrl.trim() || uploadStatus === 'uploading'}
                     >
-                        {uploadStatus === 'uploading' ? 'Processing...' : 'Process URL'}
+                        {uploadStatus === 'uploading' ? 'Adding to queue...' : 'Process URL'}
                     </button>
                 </form>
             )}
-            
+
             {/* YouTube Upload Form */}
             {activeTab === 'youtube' && (
                 <form onSubmit={handleYoutubeUpload} style={formStyle}>
@@ -432,8 +378,8 @@ function UploadForm({ onUploadSuccess }) {
                         required
                     />
                     <div style={inputGroupStyle}>
-                        <select 
-                            value={selectedLanguage} 
+                        <select
+                            value={selectedLanguage}
                             onChange={handleLanguageChange}
                             style={selectStyle}
                         >
@@ -444,33 +390,23 @@ function UploadForm({ onUploadSuccess }) {
                             ))}
                         </select>
                     </div>
-                    
-                    {/* Progress Bar */}
-                    {uploadStatus === 'uploading' && (
-                        <div style={progressContainerStyle}>
-                            <div style={progressBarStyle(progress)}></div>
-                        </div>
-                    )}
-                    
-                    <button 
-                        type="submit" 
+
+                    <button
+                        type="submit"
                         style={uploadStatus === 'uploading' ? disabledButtonStyle : buttonStyle}
                         disabled={!youtubeUrl.trim() || uploadStatus === 'uploading'}
                     >
-                        {uploadStatus === 'uploading' ? 'Processing...' : 'Process YouTube Video'}
+                        {uploadStatus === 'uploading' ? 'Adding to queue...' : 'Process YouTube Video'}
                     </button>
                 </form>
             )}
             
             {/* Status Messages */}
-            {uploadStatus === 'success' && (
-                <div style={successMessageStyle}>Upload successful!</div>
+            {uploadStatus === 'success' && errorMessage && (
+                <div style={successMessageStyle}>{errorMessage}</div>
             )}
             {uploadStatus === 'error' && (
                 <div style={errorMessageStyle}>Error: {errorMessage}</div>
-            )}
-            {!uploadStatus && errorMessage && (
-                <div style={errorMessageStyle}>{errorMessage}</div>
             )}
         </div>
     );

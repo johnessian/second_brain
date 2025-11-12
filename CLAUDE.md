@@ -205,3 +205,4 @@ Required in `backend/.env`:
 - **CORS:** Backend configured to allow requests from `http://localhost:3000` (React dev server).
 - **File Storage:** Uploaded audio files stored in `backend/uploads/` directory.
 - **Tag Constraints:** Cannot delete tags with children or assigned conversations. Cannot modify special tags (Root, Uncategorized).
+- This repository is not published to Github. This repo is only hosted locally, on my computer. Do not try to push changes to an `origin`.

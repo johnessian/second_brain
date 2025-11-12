@@ -16,7 +16,7 @@ load_dotenv()
 from backend import models, database
 from backend.config import settings
 from backend import transcription
-from backend.routers import conversations, speakers, segments, tags, health
+from backend.routers import conversations, speakers, segments, tags, health, queue
 from backend.middleware import (
     global_exception_handler,
     validation_exception_handler,
@@ -50,15 +50,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Startup event - preload transcription models
+# Startup event - preload transcription models and start queue worker
 @app.on_event("startup")
-def startup_event():
-    """Preload WhisperX transcription models at startup."""
+async def startup_event():
+    """Preload WhisperX transcription models and start queue worker."""
     logger.info("Attempting to preload transcription models...")
     if not transcription.load_models():
         logger.warning("Transcription models failed to load at startup. Transcription might not work.")
     else:
         logger.info("Transcription models loaded successfully.")
+
+    # Start transcription queue worker
+    from backend.queue_worker import transcription_worker
+    import asyncio
+    asyncio.create_task(transcription_worker.start())
+    logger.info("Transcription queue worker started")
 
 
 # Root endpoint
@@ -70,6 +76,7 @@ def read_root():
 
 # Include all routers
 app.include_router(health.router)  # Health check endpoints (no prefix)
+app.include_router(queue.router)  # Queue management and WebSocket
 app.include_router(conversations.router)
 app.include_router(speakers.router)
 app.include_router(segments.router)

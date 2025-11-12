@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import './App.css';
 import UploadForm from './components/UploadForm';
 import ConversationList from './components/ConversationList';
 import ConversationDetail from './components/ConversationDetail';
 import TagsPage from './components/TagsPage';
+import QueueStatusBar from './components/QueueStatusBar';
+import { useWebSocket } from './hooks/useWebSocket';
 
 const API_BASE_URL = 'http://localhost:8000';
 
@@ -19,6 +21,39 @@ function App() {
   const [detailError, setDetailError] = useState(null);
 
   const [page, setPage] = useState('conversations');
+
+  // WebSocket connection for queue updates
+  const { queueItems, isConnected } = useWebSocket();
+
+  // Track completed conversation IDs to avoid duplicate refreshes
+  const completedConversationsRef = useRef(new Set());
+
+  // Auto-refresh conversation list when queue items complete
+  useEffect(() => {
+    const completedItems = queueItems.filter(
+      item => item.status === 'completed' && item.conversation_id
+    );
+
+    const newCompletedIds = completedItems
+      .map(item => item.conversation_id)
+      .filter(id => !completedConversationsRef.current.has(id));
+
+    if (newCompletedIds.length > 0) {
+      console.log('New conversations completed:', newCompletedIds);
+
+      // Mark as notified
+      newCompletedIds.forEach(id => completedConversationsRef.current.add(id));
+
+      // Refresh conversation list
+      fetchConversations();
+
+      // Clean up old completed IDs (keep only last 50)
+      if (completedConversationsRef.current.size > 50) {
+        const idsArray = Array.from(completedConversationsRef.current);
+        completedConversationsRef.current = new Set(idsArray.slice(-50));
+      }
+    }
+  }, [queueItems]);
 
   const fetchConversations = async () => {
     setIsLoadingList(true);
@@ -67,8 +102,7 @@ function App() {
 
   const handleSuccessfulUpload = (newConversation) => {
     console.log('New conversation created:', newConversation);
-    alert(`Upload successful! Conversation ID: ${newConversation.id}`);
-    fetchConversations(); 
+    fetchConversations();
     handleBackToList();
   };
 
@@ -90,9 +124,11 @@ function App() {
       }
 
       const updatedConversation = await response.json();
-      // Update the selected conversation with new data
-      setSelectedConversationData(updatedConversation);
-      // Update the conversation in the list
+      // Only update selected conversation if it's still the active one
+      if (selectedConversationId === updatedConversation.id) {
+        setSelectedConversationData(updatedConversation);
+      }
+      // Always update the conversation in the list
       setConversations(prevConversations =>
         prevConversations.map(conv =>
           conv.id === updatedConversation.id ? updatedConversation : conv
@@ -115,7 +151,11 @@ function App() {
       }
 
       const updatedConversation = await response.json();
-      setSelectedConversationData(updatedConversation);
+      // Only update selected conversation if it's still the active one
+      if (selectedConversationId === updatedConversation.id) {
+        setSelectedConversationData(updatedConversation);
+      }
+      // Always update the conversation in the list
       setConversations(prevConversations =>
         prevConversations.map(conv =>
           conv.id === updatedConversation.id ? updatedConversation : conv
@@ -141,7 +181,11 @@ function App() {
       }
 
       const updatedConversation = await response.json();
-      setSelectedConversationData(updatedConversation);
+      // Only update selected conversation if it's still the active one
+      if (selectedConversationId === updatedConversation.id) {
+        setSelectedConversationData(updatedConversation);
+      }
+      // Always update the conversation in the list
       setConversations(prevConversations =>
         prevConversations.map(conv =>
           conv.id === updatedConversation.id ? updatedConversation : conv
@@ -163,7 +207,11 @@ function App() {
       }
 
       const updatedConversation = await response.json();
-      setSelectedConversationData(updatedConversation);
+      // Only update selected conversation if it's still the active one
+      if (selectedConversationId === updatedConversation.id) {
+        setSelectedConversationData(updatedConversation);
+      }
+      // Always update the conversation in the list
       setConversations(prevConversations =>
         prevConversations.map(conv =>
           conv.id === updatedConversation.id ? updatedConversation : conv
@@ -176,9 +224,11 @@ function App() {
   };
 
   const handleConversationUpdate = (updatedConversation) => {
-    // Update the selected conversation with new data
-    setSelectedConversationData(updatedConversation);
-    // Update the conversation in the list
+    // Only update selected conversation if it's still the active one
+    if (selectedConversationId === updatedConversation.id) {
+      setSelectedConversationData(updatedConversation);
+    }
+    // Always update the conversation in the list
     setConversations(prevConversations =>
       prevConversations.map(conv =>
         conv.id === updatedConversation.id ? updatedConversation : conv
@@ -205,12 +255,8 @@ function App() {
       if (selectedConversationId === conversationId) {
         handleBackToList();
       }
-
-      // Show success message
-      alert('Conversation deleted successfully.');
     } catch (error) {
       console.error('Error deleting conversation:', error);
-      alert(`Error deleting conversation: ${error.message}`);
     }
   };
 
@@ -278,6 +324,13 @@ function App() {
 
         </main>
       </div>
+
+      {/* Queue Status Bar - Fixed at bottom */}
+      <QueueStatusBar
+        items={queueItems}
+        isConnected={isConnected}
+        onRefreshConversations={fetchConversations}
+      />
     </div>
   );
 }
