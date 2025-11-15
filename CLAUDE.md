@@ -146,6 +146,60 @@ Required in `backend/.env`:
 - `SUMMARY_MODEL` - Model to use (default: gpt-3.5-turbo)
 - `MAX_SUMMARY_TOKENS` - Token limit for summaries
 
+### Dependency Version Policy
+
+**Philosophy**: Use the latest stable versions of all dependencies without version pinning unless there's a specific, unmitigatable breaking change.
+
+**Rationale**:
+- **Security**: Latest versions include critical security fixes and CVE patches
+- **Features**: Access to newest capabilities and performance improvements
+- **Maintainability**: Reduced technical debt from outdated dependencies
+- **Best Practices**: Breaking changes should be addressed through code updates, not version avoidance
+
+**Version Management**:
+- **No version pinning** unless specific incompatibility exists
+- **Regular updates** via `pip install --upgrade`
+- **Security monitoring** for critical dependencies
+- **Immediate updates** for security-critical fixes
+
+**Current Minimum Versions**:
+- **FastAPI**: `>=0.118.2` (ensures modern dependency exception handling pattern)
+- **Other dependencies**: No version constraints unless incompatibility
+
+### FastAPI Modern Dependency Pattern
+
+**Version**: 0.118.2 or higher (using latest available)
+
+**Required Pattern**: This project uses the modern FastAPI pattern for yield-based dependencies with proper exception handling.
+
+**Dependency Pattern**:
+```python
+def get_db():
+    """Database session dependency with modern exception handling."""
+    db = SessionLocal()
+    try:
+        yield db
+    except Exception:
+        db.rollback()  # Rollback transaction on error
+        raise          # Re-raise for FastAPI to handle
+    finally:
+        db.close()     # Always close session
+```
+
+**Why This Matters**:
+- **Memory Safety**: Prevents database connection pool leaks
+- **Security**: Prevents DoS via resource exhaustion (OWASP LLM10)
+- **Transaction Integrity**: Ensures proper rollback on errors
+- **Exception Handling**: Allows FastAPI to properly log and handle exceptions
+
+**Implementation**: All database dependencies in `backend/dependencies.py` follow this pattern.
+
+**Installation**:
+```bash
+cd backend
+pip install --upgrade -r requirements.txt
+```
+
 ### Frontend Structure
 
 - **App.js** - Main application component with conversation list and detail views

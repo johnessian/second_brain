@@ -11,9 +11,13 @@ from backend.config import settings
 
 def get_db() -> Generator[Session, None, None]:
     """
-    Database session dependency.
+    Database session dependency with modern exception handling.
 
-    Yields a SQLAlchemy database session and ensures it's closed after use.
+    Yields a SQLAlchemy database session and ensures proper cleanup.
+    Uses the modern FastAPI pattern (0.118.2+) for yield dependencies:
+    - Exceptions are properly propagated to FastAPI handlers
+    - Transactions are rolled back on errors
+    - Sessions are always closed
 
     Yields:
         Session: SQLAlchemy database session
@@ -21,7 +25,12 @@ def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        # Rollback any pending transaction on error
+        db.rollback()
+        raise  # Re-raise exception for FastAPI to handle
     finally:
+        # Always close the session
         db.close()
 
 
