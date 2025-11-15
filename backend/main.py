@@ -21,6 +21,7 @@ from backend.middleware import (
     global_exception_handler,
     validation_exception_handler,
     http_exception_handler,
+    FeatureFlagMiddleware,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -49,6 +50,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Feature Flag Middleware - Adds X-Mode header to all responses
+app.add_middleware(FeatureFlagMiddleware)
 
 # Startup event - preload transcription models and start queue worker
 @app.on_event("startup")
