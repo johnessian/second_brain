@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Feature Flags
     HYBRIDRAG_ENABLED: bool = False  # Default to legacy mode
 
+    # Embedding Configuration (Phase 3)
+    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    EMBEDDING_DIMENSIONS: int = 384
+
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost"]
 
