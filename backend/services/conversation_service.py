@@ -11,10 +11,12 @@ import logging
 import aiohttp
 import uuid
 import yt_dlp
+import os
 
 from backend.models import Conversation, Speaker, TranscriptSegment
 from backend import transcription, summarization
 from backend.services.speaker_service import SpeakerService
+from backend.services import embedding_service
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +150,16 @@ class ConversationService:
 
         self.db.commit()
         logger.info(f"Saved {len(result['segments'])} segments for conversation {conversation.id}")
+
+        # Auto-embed in HybridRAG mode (Phase 6)
+        if os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes"):
+            try:
+                self._generate_embeddings(conversation)
+                logger.info(f"Generated embeddings for conversation {conversation.id}")
+            except Exception as e:
+                logger.error(f"Failed to generate embeddings for conversation {conversation.id}: {str(e)}")
+                # Don't fail transcription if embedding fails
+                pass
 
         return True
 
@@ -518,3 +530,47 @@ class ConversationService:
                 speaker_name = segment.speaker.friendly_name or segment.speaker.original_name
             text += f"{speaker_name}: {segment.text}\n"
         return text
+
+    def _generate_embeddings(self, conversation: Conversation) -> None:
+        """
+        Generate embeddings for conversation and all its segments.
+
+        Phase 6: Auto-embedding support.
+        This is called automatically after successful transcription in HybridRAG mode.
+
+        Args:
+            conversation: Conversation object with transcript segments
+
+        Raises:
+            Exception: If embedding generation fails
+        """
+        logger.info(f"Generating embeddings for conversation {conversation.id}")
+
+        # Generate conversation-level embedding from full transcript
+        transcript_text = self._get_transcript_text(conversation)
+        if transcript_text.strip():
+            conversation_embedding = embedding_service.embed_text(transcript_text)
+            if conversation_embedding:
+                embedding_service.save_conversation_embedding(
+                    db=self.db,
+                    conversation_id=conversation.id,
+                    embedding=conversation_embedding,
+                    model_name="all-MiniLM-L6-v2"
+                )
+                logger.debug(f"Created conversation embedding for conversation {conversation.id}")
+
+        # Generate segment-level embeddings
+        for segment in conversation.transcript_segments:
+            if segment.text and segment.text.strip():
+                segment_embedding = embedding_service.embed_text(segment.text)
+                if segment_embedding:
+                    embedding_service.save_segment_embedding(
+                        db=self.db,
+                        segment_id=segment.id,
+                        embedding=segment_embedding,
+                        model_name="all-MiniLM-L6-v2"
+                    )
+                    logger.debug(f"Created segment embedding for segment {segment.id}")
+
+        self.db.commit()
+        logger.info(f"Successfully generated embeddings for conversation {conversation.id}")
