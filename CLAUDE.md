@@ -250,12 +250,101 @@ pip install --upgrade -r requirements.txt
 - `DELETE /conversations/{id}/tags/{tag_id}` - Remove tag from conversation
 - `GET /tags/{id}/conversations` - Get all conversations with specific tag
 
+## Database Location (CRITICAL - Read First!)
+
+**⚠️ IMPORTANT: Always verify database location from configuration, not assumptions!**
+
+### Correct Database Path
+
+The SQLite database is located at **PROJECT ROOT**, not in the backend directory:
+
+```
+CORRECT: /home/ionut/16-transcripter/transcriber-main.db
+WRONG:   /home/ionut/16-transcripter/backend/transcriber-main.db ❌
+```
+
+### How to Find Database Location
+
+**ALWAYS read from `.env` file:**
+```bash
+# View database configuration
+cat backend/.env | grep DATABASE_URL
+
+# Shows:
+DATABASE_URL=sqlite:////home/ionut/16-transcripter/transcriber-main.db
+```
+
+### Verify Database State
+
+**Before making ANY assumptions about the database, run:**
+```bash
+cd backend
+python scripts/verify_database.py
+```
+
+**Output shows:**
+- Database file path (from .env)
+- File size and modification time
+- Table counts (conversations, segments, embeddings)
+- Migration status and requirements
+
+### Database Access
+
+**Using SQLite CLI (absolute path):**
+```bash
+# CORRECT - Use absolute path
+sqlite3 /home/ionut/16-transcripter/transcriber-main.db "SELECT COUNT(*) FROM conversations;"
+
+# WRONG - Don't assume location
+sqlite3 transcriber-main.db "SELECT COUNT(*) FROM conversations;"  # May fail!
+```
+
+**From Python code:**
+```python
+# Configuration automatically loads from .env
+from backend.config import settings
+# DATABASE_URL is parsed by SQLAlchemy
+```
+
+### Current Database State (as of 2025-11-16)
+
+```
+✅ Conversations: 29
+✅ Transcript Segments: 13,636
+✅ Speakers: 99
+✅ Tags: 3
+❌ Conversation Embeddings: 0 (requires migration for HybridRAG)
+❌ Segment Embeddings: 0 (requires migration for HybridRAG)
+```
+
+### HybridRAG Migration
+
+If you've enabled HybridRAG mode (`HYBRIDRAG_ENABLED=true`), existing conversations need embeddings:
+
+**Quick migration:**
+```bash
+# 1. Enable HybridRAG
+export HYBRIDRAG_ENABLED=true
+
+# 2. Run migration (~11 minutes for current data)
+curl -X POST http://localhost:8000/conversations/batch-embed
+
+# 3. Verify
+python backend/scripts/verify_database.py
+```
+
+**See also:**
+- `backend/docs/MIGRATION_QUICK_START.md` - Step-by-step migration guide
+- `backend/docs/MIGRATION_PLAN.md` - Comprehensive migration documentation
+- `backend/docs/RETROSPECTIVE_DATABASE_LOCATION_ERROR.md` - Lessons learned about database location
+
+---
+
 ## Important Notes
 
 - **Model Loading:** WhisperX models are loaded on startup in `@app.on_event("startup")`. First transcription may be slow if models aren't preloaded.
 - **CUDA Configuration:** The be_start script sets LD_LIBRARY_PATH for CUDA/cuDNN libraries required by WhisperX.
 - **Language Support:** Transcription supports 'en' (English), 'ro' (Romanian), 'cs' (Czech). Auto-detects if not specified.
-- **Database:** SQLite database file stored at root level as `transcriber-main.db`.
 - **CORS:** Backend configured to allow requests from `http://localhost:3000` (React dev server).
 - **File Storage:** Uploaded audio files stored in `backend/uploads/` directory.
 - **Tag Constraints:** Cannot delete tags with children or assigned conversations. Cannot modify special tags (Root, Uncategorized).
