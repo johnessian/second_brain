@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost"]
 
+    # Security Settings (Phase 7)
+    ENABLE_HSTS: bool = False  # Enable HTTP Strict Transport Security (only with HTTPS in production)
+
     model_config = ConfigDict(
         env_file=".env",
         case_sensitive=True,

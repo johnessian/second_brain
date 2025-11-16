@@ -22,6 +22,8 @@ from backend.middleware import (
     validation_exception_handler,
     http_exception_handler,
     FeatureFlagMiddleware,
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -50,6 +52,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Security Headers Middleware - Adds security headers to all responses
+# IMPORTANT: Add this BEFORE other middlewares so headers are added to all responses
+app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.ENABLE_HSTS)
+
+# Rate Limiting Middleware - Prevents abuse of expensive operations
+# Phase 7: LLM Security - Protects against DoS on summarization/embedding/search
+app.add_middleware(RateLimitMiddleware)
 
 # Feature Flag Middleware - Adds X-Mode header to all responses
 app.add_middleware(FeatureFlagMiddleware)
