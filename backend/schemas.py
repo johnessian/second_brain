@@ -201,3 +201,34 @@ class QueueUploadResponse(BaseModel):
     queue_id: int
     position: int
     message: str
+
+# --- Search Schemas (Phase 5) ---
+class ConversationSearchResult(BaseModel):
+    """Search result for a conversation"""
+    conversation_id: int
+    similarity: float
+    title: Optional[str] = None
+    original_filename: Optional[str] = None
+    created_at: datetime.datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SegmentSearchResult(BaseModel):
+    """Search result for a transcript segment"""
+    segment_id: int
+    conversation_id: int
+    similarity: float
+    text: str
+    start_time: str
+    end_time: str
+    speaker_name: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SearchResponse(BaseModel):
+    """Response for search endpoint"""
+    results: List[ConversationSearchResult | SegmentSearchResult]
+    query: str
+    search_type: str
+    limit: int
+    threshold: float
