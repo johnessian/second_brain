@@ -203,3 +203,36 @@ class SegmentEmbedding(Base):
 
     # Relationship
     segment = relationship("TranscriptSegment", back_populates="embeddings")
+
+
+class EmbeddingMigrationStatus(Base):
+    """
+    Track embedding migration progress for existing conversations.
+
+    Used when migrating legacy conversations (created before HybridRAG) to
+    the new embedding infrastructure. Provides progress tracking, checkpointing,
+    and resumable migration.
+
+    Phase 7: Migration support for legacy conversations to HybridRAG.
+    """
+    __tablename__ = "embedding_migration_status"
+
+    id = Column(Integer, primary_key=True, index=True)
+    started_at = Column(DateTime(timezone=True))
+    completed_at = Column(DateTime(timezone=True))
+    total_conversations = Column(Integer, nullable=False)
+    processed_conversations = Column(Integer, default=0, nullable=False)
+    failed_conversations = Column(Integer, default=0, nullable=False)
+    last_conversation_id = Column(Integer)  # Checkpoint for resumable migration
+    status = Column(String(20), nullable=False, default="pending")  # pending, in_progress, completed, failed
+    error_message = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    def __repr__(self):
+        return f"<EmbeddingMigrationStatus(id={self.id}, status={self.status}, progress={self.processed_conversations}/{self.total_conversations})>"
+
+    def get_progress_percent(self) -> float:
+        """Calculate migration progress percentage."""
+        if self.total_conversations == 0:
+            return 0.0
+        return (self.processed_conversations / self.total_conversations) * 100
