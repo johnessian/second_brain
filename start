@@ -2,8 +2,21 @@
 
 # Start script for Transcriber application
 # Starts both backend and frontend servers
+#
+# Usage:
+#   ./start          - Start in legacy mode (default)
+#   ./start --new    - Start in HybridRAG mode
 
-echo "Starting Transcriber application..."
+# Parse command line arguments
+MODE="legacy"
+if [[ "$1" == "--new" ]]; then
+    MODE="hybridrag"
+    export HYBRIDRAG_ENABLED=true
+    echo "Starting Transcriber application in HybridRAG mode..."
+else
+    export HYBRIDRAG_ENABLED=false
+    echo "Starting Transcriber application in legacy mode..."
+fi
 
 # Start backend in background
 echo "Starting backend server..."
@@ -25,6 +38,7 @@ echo "Frontend started (PID: $FRONTEND_PID)"
 
 echo ""
 echo "Transcriber application is running!"
+echo "Mode:     $MODE"
 echo "Backend:  http://localhost:8000"
 echo "Frontend: http://localhost:3000"
 echo ""

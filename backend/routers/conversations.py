@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import Optional
 import logging
+import os
 
-from backend import schemas, google_drive
+from backend import schemas, google_drive, models
 from backend.dependencies import get_db
 from backend.services.conversation_service import ConversationService
 from backend.services.file_service import FileService
@@ -421,3 +422,143 @@ def save_to_google_drive(
     except Exception as e:
         logger.error(f"Error saving conversation {conversation_id} to Google Drive: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to save to Google Drive: {str(e)}")
+
+
+# ============================================================================
+# Embedding Endpoints (Phase 6 - HybridRAG Mode Only)
+# ============================================================================
+
+@router.post("/{conversation_id}/embed", status_code=201)
+def generate_embeddings(conversation_id: int, db: Session = Depends(get_db)):
+    """
+    Generate embeddings for a conversation and its segments.
+
+    **Phase 6: Auto-Embedding**
+    **HybridRAG Mode Only**: This endpoint is only available when HYBRIDRAG_ENABLED=true.
+
+    Generates or re-generates vector embeddings for:
+    - The full conversation transcript
+    - Individual transcript segments
+
+    This is useful for:
+    - Re-embedding after editing conversation text
+    - Generating embeddings for old conversations
+    - Updating embeddings with a new model
+
+    Args:
+        conversation_id: ID of the conversation to embed
+
+    Returns:
+        Success message with embedding count
+
+    Raises:
+        HTTPException 404: If HybridRAG mode is disabled or conversation not found
+        HTTPException 500: If embedding generation fails
+    """
+    # Feature flag check
+    if not os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes"):
+        raise HTTPException(
+            status_code=404,
+            detail="Embedding endpoint not available. Enable HybridRAG mode to use this feature."
+        )
+
+    service = ConversationService(db)
+    conversation = service.get_by_id(conversation_id)
+
+    if conversation is None:
+        raise HTTPException(status_code=404, detail=f"Conversation {conversation_id} not found")
+
+    # Check if conversation has segments
+    if not conversation.transcript_segments:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Conversation {conversation_id} has no transcript segments"
+        )
+
+    try:
+        # Generate embeddings
+        service._generate_embeddings(conversation)
+
+        segment_count = len(conversation.transcript_segments)
+        return {
+            "success": True,
+            "message": f"Generated embeddings for conversation and {segment_count} segments",
+            "conversation_id": conversation_id,
+            "segment_count": segment_count
+        }
+    except Exception as e:
+        logger.error(f"Failed to generate embeddings for conversation {conversation_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate embeddings: {str(e)}"
+        )
+
+
+@router.post("/batch-embed", status_code=200)
+def batch_generate_embeddings(db: Session = Depends(get_db)):
+    """
+    Generate embeddings for all conversations that don't have them.
+
+    **Phase 6: Auto-Embedding**
+    **HybridRAG Mode Only**: This endpoint is only available when HYBRIDRAG_ENABLED=true.
+
+    Processes all conversations in the database and generates embeddings for those
+    that are missing them. Useful for:
+    - Migrating existing conversations to HybridRAG mode
+    - Recovering from embedding generation failures
+    - Bulk re-embedding with updated models
+
+    Returns:
+        Summary of batch embedding operation
+
+    Raises:
+        HTTPException 404: If HybridRAG mode is disabled
+        HTTPException 500: If batch operation fails
+    """
+    # Feature flag check
+    if not os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes"):
+        raise HTTPException(
+            status_code=404,
+            detail="Embedding endpoint not available. Enable HybridRAG mode to use this feature."
+        )
+
+    service = ConversationService(db)
+
+    try:
+        # Get all conversations
+        all_conversations = db.query(models.Conversation).all()
+        total_count = len(all_conversations)
+        processed_count = 0
+        skipped_count = 0
+        error_count = 0
+
+        for conversation in all_conversations:
+            # Skip if no segments
+            if not conversation.transcript_segments:
+                skipped_count += 1
+                continue
+
+            try:
+                # Generate embeddings
+                service._generate_embeddings(conversation)
+                processed_count += 1
+                logger.info(f"Batch embed: processed conversation {conversation.id}")
+            except Exception as e:
+                error_count += 1
+                logger.error(f"Batch embed: failed for conversation {conversation.id}: {str(e)}")
+                continue
+
+        return {
+            "success": True,
+            "message": f"Batch embedding complete",
+            "total_conversations": total_count,
+            "processed": processed_count,
+            "skipped": skipped_count,
+            "errors": error_count
+        }
+    except Exception as e:
+        logger.error(f"Batch embedding failed: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Batch embedding failed: {str(e)}"
+        )

@@ -1,5 +1,6 @@
-from sqlalchemy import create_engine, Column, Integer, String, Text, ForeignKey, DateTime, Table, Boolean, UniqueConstraint
+from sqlalchemy import create_engine, Column, Integer, String, Text, ForeignKey, DateTime, Table, Boolean, UniqueConstraint, JSON
 from sqlalchemy.orm import relationship
+from typing import Optional
 import datetime
 from sqlalchemy.sql import func
 from .database import Base
@@ -25,6 +26,42 @@ class Conversation(Base):
     speakers = relationship("Speaker", back_populates="conversation", cascade="all, delete-orphan")
     transcript_segments = relationship("TranscriptSegment", back_populates="conversation", cascade="all, delete-orphan")
     tags = relationship("Tag", secondary=conversation_tag_association, back_populates="conversations")
+    embeddings = relationship("ConversationEmbedding", back_populates="conversation", cascade="all, delete-orphan")
+
+    def get_latest_embedding(self, model_name: Optional[str] = None) -> Optional["ConversationEmbedding"]:
+        """
+        Get the most recent embedding for this conversation.
+
+        Args:
+            model_name: Optional filter by embedding model name
+
+        Returns:
+            Latest ConversationEmbedding or None if no embeddings exist
+        """
+        if not self.embeddings:
+            return None
+
+        filtered = self.embeddings
+        if model_name:
+            filtered = [e for e in self.embeddings if e.embedding_model == model_name]
+            if not filtered:
+                return None
+
+        return max(filtered, key=lambda e: e.created_at)
+
+    def has_embedding(self, model_name: Optional[str] = None) -> bool:
+        """
+        Check if conversation has an embedding.
+
+        Args:
+            model_name: Optional filter by embedding model name
+
+        Returns:
+            True if conversation has at least one embedding (optionally matching model_name)
+        """
+        if model_name:
+            return any(e.embedding_model == model_name for e in self.embeddings)
+        return len(self.embeddings) > 0
 
 class Speaker(Base):
     __tablename__ = 'speakers'
@@ -49,6 +86,42 @@ class TranscriptSegment(Base):
 
     speaker = relationship("Speaker", back_populates="segments")
     conversation = relationship("Conversation", back_populates="transcript_segments")
+    embeddings = relationship("SegmentEmbedding", back_populates="segment", cascade="all, delete-orphan")
+
+    def get_latest_embedding(self, model_name: Optional[str] = None) -> Optional["SegmentEmbedding"]:
+        """
+        Get the most recent embedding for this segment.
+
+        Args:
+            model_name: Optional filter by embedding model name
+
+        Returns:
+            Latest SegmentEmbedding or None if no embeddings exist
+        """
+        if not self.embeddings:
+            return None
+
+        filtered = self.embeddings
+        if model_name:
+            filtered = [e for e in self.embeddings if e.embedding_model == model_name]
+            if not filtered:
+                return None
+
+        return max(filtered, key=lambda e: e.created_at)
+
+    def has_embedding(self, model_name: Optional[str] = None) -> bool:
+        """
+        Check if segment has an embedding.
+
+        Args:
+            model_name: Optional filter by embedding model name
+
+        Returns:
+            True if segment has at least one embedding (optionally matching model_name)
+        """
+        if model_name:
+            return any(e.embedding_model == model_name for e in self.embeddings)
+        return len(self.embeddings) > 0
 
 class Tag(Base):
     __tablename__ = "tags"
@@ -92,3 +165,41 @@ class TranscriptionQueue(Base):
 
     # Relationship to conversation (set when conversation is created)
     conversation = relationship("Conversation", backref="queue_entries")
+
+
+class ConversationEmbedding(Base):
+    """
+    Store conversation-level embeddings for semantic search.
+
+    Embeddings are vector representations of entire conversations,
+    used for high-level semantic search and conversation similarity.
+    """
+    __tablename__ = "conversation_embeddings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(Integer, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    embedding = Column(JSON, nullable=False)  # Stored as JSON array of floats
+    embedding_model = Column(String, nullable=False)  # e.g., "all-MiniLM-L6-v2"
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    # Relationship
+    conversation = relationship("Conversation", back_populates="embeddings")
+
+
+class SegmentEmbedding(Base):
+    """
+    Store segment-level embeddings for fine-grained semantic search.
+
+    Embeddings are vector representations of individual transcript segments,
+    enabling precise semantic search within conversations.
+    """
+    __tablename__ = "segment_embeddings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    segment_id = Column(Integer, ForeignKey("transcript_segments.id", ondelete="CASCADE"), nullable=False, index=True)
+    embedding = Column(JSON, nullable=False)  # Stored as JSON array of floats
+    embedding_model = Column(String, nullable=False)  # e.g., "all-MiniLM-L6-v2"
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    # Relationship
+    segment = relationship("TranscriptSegment", back_populates="embeddings")

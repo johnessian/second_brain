@@ -5,6 +5,7 @@ Uses Pydantic Settings for type-safe configuration management.
 All environment variables are centralized here.
 """
 from pydantic_settings import BaseSettings
+from pydantic import ConfigDict
 from typing import Optional
 from pathlib import Path
 
@@ -37,12 +38,21 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     UPLOAD_DIRECTORY: Path = Path(__file__).parent / "uploads"
 
+    # Feature Flags
+    HYBRIDRAG_ENABLED: bool = False  # Default to legacy mode
+
+    # Embedding Configuration (Phase 3)
+    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    EMBEDDING_DIMENSIONS: int = 384
+
     # CORS
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost"]
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    model_config = ConfigDict(
+        env_file=".env",
+        case_sensitive=True,
+        frozen=True  # Make settings immutable for security
+    )
 
 
 # Global settings instance

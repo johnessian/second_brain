@@ -16,11 +16,12 @@ load_dotenv()
 from backend import models, database
 from backend.config import settings
 from backend import transcription
-from backend.routers import conversations, speakers, segments, tags, health, queue
+from backend.routers import conversations, speakers, segments, tags, health, queue, search
 from backend.middleware import (
     global_exception_handler,
     validation_exception_handler,
     http_exception_handler,
+    FeatureFlagMiddleware,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -50,6 +51,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Feature Flag Middleware - Adds X-Mode header to all responses
+app.add_middleware(FeatureFlagMiddleware)
+
 # Startup event - preload transcription models and start queue worker
 @app.on_event("startup")
 async def startup_event():
@@ -77,6 +81,7 @@ def read_root():
 # Include all routers
 app.include_router(health.router)  # Health check endpoints (no prefix)
 app.include_router(queue.router)  # Queue management and WebSocket
+app.include_router(search.router)  # Semantic search (HybridRAG mode only)
 app.include_router(conversations.router)
 app.include_router(speakers.router)
 app.include_router(segments.router)
