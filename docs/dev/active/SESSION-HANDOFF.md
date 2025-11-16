@@ -1,8 +1,8 @@
-# Session Handoff - Phases 1-4 Complete
+# Session Handoff - Phases 1-5 Complete
 
 **Date**: 2025-11-16 (Updated)
-**Session Type**: HybridRAG TDD Implementation - Phases 1-4 Execution
-**Status**: ✅ PHASES 0-4 COMPLETE - Ready for Phase 5
+**Session Type**: HybridRAG TDD Implementation - Phases 1-5 Execution
+**Status**: ✅ PHASES 0-5 COMPLETE - Ready for Phase 6
 **Branch**: `feature/hybridrag-tdd`
 
 ---
@@ -14,16 +14,17 @@
 - ✅ Phase 2: Database schema for vector embeddings (10 tests)
 - ✅ Phase 3: Embedding service with PII detection (20 tests)
 - ✅ Phase 4: Vector similarity search (15 tests)
-- ✅ All 251 tests passing (149 original + 102 new)
+- ✅ Phase 5: Search API integration (13 tests)
+- ✅ All 264 tests passing (149 original + 115 new)
 - ✅ Zero regressions introduced
-- ✅ **Progress: 5/9 phases complete (56%)**
+- ✅ **Progress: 6/9 phases complete (67%)**
 
-**Current State**: Core HybridRAG infrastructure complete. Database, embeddings, and search all operational. Ready for Phase 5 (Search API integration).
+**Current State**: Search API fully integrated and operational. Users can now perform semantic searches via REST endpoint. Ready for Phase 6 (Auto-Embedding).
 
 **Next Session Should Start With**:
 1. Read this document
 2. Review `/dev-docs` plan if needed
-3. Proceed with Phase 5 implementation (Search API endpoints)
+3. Proceed with Phase 6 implementation (Automatic embedding generation)
 
 ---
 
@@ -174,16 +175,59 @@
 
 ---
 
+### 5. Phase 5: Search API (Started after Phase 4)
+
+**Goal**: Integrate vector search into REST API with feature-flag gating
+
+**TDD Process**:
+- **RED**: Wrote 13 tests, all failed with 404 (endpoint doesn't exist)
+- **GREEN**:
+  - Added search schemas (ConversationSearchResult, SegmentSearchResult, SearchResponse)
+  - Created `routers/search.py` with GET /search endpoint
+  - Feature-flag dependency checks environment variable directly
+  - Registered search router in main.py
+  - Fixed feature flag check to support monkeypatch testing
+- **REFACTOR**: Code clean on first pass, no refactoring needed
+- **VERIFICATION**: All 264 tests pass (13 new + 251 previous)
+
+**Key Files Modified**:
+- `backend/schemas.py`: Added search request/response schemas
+- `backend/routers/search.py`: NEW - 154 lines, search endpoint with feature gating
+- `backend/main.py`: Registered search router
+- `tests/test_integration/test_search_api.py`: NEW - 475 lines, 13 tests
+
+**Endpoint Details**:
+- **GET /search**: Semantic search endpoint (HybridRAG mode only)
+- Query parameters:
+  - `q` (required): Search query text
+  - `type` (optional): "conversations" or "segments" (default: conversations)
+  - `limit` (optional): Max results 1-100 (default: 10)
+  - `threshold` (optional): Min similarity -1.0 to 1.0 (default: 0.0)
+- Returns: SearchResponse with ranked results by similarity
+- Feature-gated: Returns 404 in legacy mode
+- Security: Automatic PII sanitization in queries
+
+**Critical Decisions**:
+- Feature flag check reads `os.getenv()` directly (supports monkeypatch testing)
+- Dependency injection pattern for feature gating
+- Comprehensive validation (empty query = 400, invalid type = 422)
+- Results include full conversation/segment details with similarity scores
+
+**Commit**: `a0e73fd` - "feat: Phase 5 - Search API integration"
+
+---
+
 ## Current Project State
 
 ### Test Statistics
-- **Total Tests**: 251
+- **Total Tests**: 264
   - Original: 149 ✅
   - Phase 0: 49 ✅
   - Phase 1: 8 ✅ (7 passing, 1 skipped manual)
   - Phase 2: 10 ✅
   - Phase 3: 20 ✅
   - Phase 4: 15 ✅
+  - Phase 5: 13 ✅
 
 ### Test Categories (Run Separately)
 ```bash
@@ -195,12 +239,15 @@ pytest tests/test_performance/ -q           # 8 tests
 pytest tests/test_integration/test_feature_flags.py -q  # 7 passing, 1 skipped
 pytest tests/test_services/test_embedding_service.py -q # 20 tests
 pytest tests/test_services/test_vector_search.py -q     # 15 tests
+pytest tests/test_integration/test_search_api.py -q     # 13 tests (Phase 5)
 ```
 
 **NOTE**: Test categories MUST be run separately due to different fixture strategies. Running `pytest tests/` together will fail - this is expected behavior.
 
 ### Git History
 ```
+a0e73fd - Phase 5: Search API integration (13 tests)
+2c7f2ac - docs: Update session handoff for Phases 1-4 completion
 a1508b1 - Phase 4: Vector similarity search (15 tests)
 f9d720f - Phase 3: Embedding service with PII detection (20 tests)
 40a07d1 - Phase 2: Database schema for vector embeddings (10 tests)
@@ -208,9 +255,6 @@ f9d720f - Phase 3: Embedding service with PII detection (20 tests)
 d4a856f - docs: Add quick-start continuation guide
 39a9cf3 - docs: Update dev documentation - Phase 0 complete, ready for Phase 1
 9e3f812 - Phase 0: COMPLETE - Regression Test Suite (49 tests)
-cadc3db - Phase 0: Complete API contract tests for all 27 endpoints
-3c080a6 - Phase 0: Start regression test suite (6/27 endpoints)
-defa15e - Pre-Phase 0: Adopt modern FastAPI patterns and version policy
 ```
 
 ### Dependencies Added
@@ -302,53 +346,69 @@ results = vector_search.search_conversations(
 similarity = vector_search.cosine_similarity([1,0,0], [1,0,0])  # 1.0
 ```
 
+### ✅ Search API (Phase 5)
+```bash
+# Start server in HybridRAG mode
+HYBRIDRAG_ENABLED=true ./be_start
+
+# Search conversations (default type)
+curl "http://localhost:8000/search?q=machine%20learning&limit=5"
+
+# Search transcript segments
+curl "http://localhost:8000/search?q=cooking&type=segments&threshold=0.7"
+
+# Search with custom parameters
+curl "http://localhost:8000/search?q=neural%20networks&limit=10&threshold=0.5&type=conversations"
+
+# Legacy mode - endpoint returns 404
+curl "http://localhost:8000/search?q=test"  # 404 Not Found
+```
+
+**Response format:**
+```json
+{
+  "results": [
+    {
+      "conversation_id": 1,
+      "similarity": 0.89,
+      "title": "Machine Learning Discussion",
+      "original_filename": "ml_talk.mp3",
+      "created_at": "2025-11-16T12:00:00"
+    }
+  ],
+  "query": "machine learning",
+  "search_type": "conversations",
+  "limit": 10,
+  "threshold": 0.0
+}
+```
+
 ---
 
-## Next Steps: Phase 5 - Search API
+## Next Steps: Phase 6 - Auto-Embedding
 
-**Goal**: Integrate vector search into REST API endpoints
+**Goal**: Automatically generate embeddings for new conversations and segments
 
-**Estimated Time**: 4 days
+**Estimated Time**: 3 days
 
 **What Needs to Be Built**:
-1. **NEW Endpoint**: `GET /search` (semantic search)
-   - Query parameter: `q` (search text)
-   - Query parameter: `limit` (default 10)
-   - Query parameter: `threshold` (default 0.0)
-   - Query parameter: `type` (conversations or segments)
-   - Feature-gated: only works when HYBRIDRAG_ENABLED=true
-   - Returns: List of search results with similarity scores
+1. **Auto-embed on upload**: Generate embeddings after transcription completes
+2. **Batch re-embedding**: Endpoint to re-embed existing conversations
+3. **Embedding status**: Track which conversations have embeddings
+4. **Background processing**: Queue-based embedding generation
+5. **Error handling**: Retry logic for failed embeddings
 
-2. **Tests**: Write tests FIRST (TDD RED phase)
-   - Test endpoint exists (both modes)
-   - Test search returns results
-   - Test feature flag gating
-   - Test pagination
-   - Test filters (date, tags, speakers)
-   - Test empty query handling
-   - Test PII sanitization
-
-3. **Router**: Create `backend/routers/search.py`
-   - Integrate with vector_search service
-   - Add proper error handling
-   - Add response schemas
-
-4. **Integration**: Register router in `backend/main.py`
-
-5. **Documentation**: Update API docs
-
-**Key Files to Create/Modify**:
-- CREATE: `backend/routers/search.py`
-- CREATE: `tests/test_integration/test_search_api.py`
-- MODIFY: `backend/main.py` (register search router)
-- MODIFY: `backend/schemas.py` (add search request/response schemas)
+**Key Changes**:
+- Modify conversation upload flow to trigger embedding generation
+- Add `has_embedding` status check to conversation responses
+- Create background task for embedding generation
+- Add re-embedding endpoint for updating embeddings
 
 **Success Criteria**:
-- `/search` endpoint works in HybridRAG mode
-- Returns 404 or error in legacy mode (feature-gated)
-- All search tests pass
-- All previous tests still pass
-- Search integrated with existing conversation/segment data
+- New conversations automatically get embeddings
+- Search works immediately after upload
+- Can re-embed existing conversations
+- Failed embeddings are logged and retried
 
 ---
 
@@ -400,25 +460,26 @@ similarity = vector_search.cosine_similarity([1,0,0], [1,0,0])  # 1.0
 ```bash
 cd /home/ionut/16-transcripter/backend
 git status  # Should show: On branch feature/hybridrag-tdd
-git log --oneline -5  # Should show Phases 0-4 commits
+git log --oneline -6  # Should show Phases 0-5 commits
 ```
 
 ### Run Tests (Verify Nothing Broken)
 ```bash
 # Quick smoke test (run separately)
+./venv/bin/pytest tests/test_integration/test_search_api.py -q
 ./venv/bin/pytest tests/test_services/test_vector_search.py -q
 ./venv/bin/pytest tests/test_services/test_embedding_service.py -q
 ./venv/bin/pytest tests/test_integration/test_feature_flags.py -q
 
-# Count total (should be 251)
+# Count total (should be 264)
 ./venv/bin/pytest tests/ --co -q | tail -1
 ```
 
-### Start Phase 5
+### Start Phase 6
 ```bash
 # 1. Create test file FIRST (TDD RED)
-# 2. Write failing tests
-# 3. Implement search router (GREEN)
+# 2. Write failing tests for auto-embedding
+# 3. Implement auto-embedding (GREEN)
 # 4. Verify and commit
 ```
 
@@ -426,27 +487,28 @@ git log --oneline -5  # Should show Phases 0-4 commits
 
 ## Critical Context for Future Sessions
 
-### Why Phases 1-4 Are Important
+### Why Phases 1-5 Are Important
 - **Phase 1 (Feature Flags)**: Enables dual-mode operation without breaking existing users
 - **Phase 2 (Database)**: Storage infrastructure for embeddings
 - **Phase 3 (Embeddings)**: Core ML capability + PII protection
 - **Phase 4 (Search)**: Semantic search algorithm
+- **Phase 5 (Search API)**: User-facing REST endpoint for semantic search
 
-### Why Phase 5 Matters
-- Phase 5 integrates everything into user-facing API
-- Without Phase 5, Phases 1-4 are infrastructure with no UI
-- Phase 5 makes HybridRAG actually usable
+### Why Phase 6 Matters
+- Phase 6 automates embedding generation for all new conversations
+- Without Phase 6, embeddings must be generated manually
+- Phase 6 makes HybridRAG fully automatic and production-ready
+- Critical for seamless user experience
 
 ### Remaining Phases Overview
-- **Phase 5**: Search API (4 days) - User-facing search endpoint
 - **Phase 6**: Auto-Embedding (3 days) - Automatically embed new conversations
 - **Phase 7**: LLM Security (5 days) - Prompt injection, jailbreaking tests
 - **Phase 8**: Monitoring & Docs (3 days) - Logging, metrics, final docs
 
-**Total Remaining**: ~15 days of work
+**Total Remaining**: ~11 days of work
 
 ---
 
-**Last Updated**: 2025-11-16 23:15 UTC
-**Updated By**: Claude (Session completing Phases 1-4)
-**Next Action**: Read this document, then start Phase 5 implementation
+**Last Updated**: 2025-11-16 (Phase 5 complete)
+**Updated By**: Claude (Session completing Phases 1-5)
+**Next Action**: Read this document, then start Phase 6 implementation
