@@ -209,7 +209,7 @@ pip install --upgrade -r requirements.txt
 
 ### Key API Endpoints
 
-**Total: 27 endpoints across 6 routers**
+**Total: 38 endpoints across 9 routers**
 
 **System:**
 - `GET /` - API root endpoint (welcome message)
@@ -217,6 +217,13 @@ pip install --upgrade -r requirements.txt
 **Health Checks:**
 - `GET /health` - Liveness probe (application is running)
 - `GET /health/ready` - Readiness probe (can serve traffic, checks DB and models)
+
+**Metrics & Observability:** (5 endpoints - Phase 8)
+- `GET /metrics/summary` - Overall system metrics summary
+- `GET /metrics/embeddings` - Embedding generation statistics
+- `GET /metrics/search` - Search performance metrics
+- `GET /metrics/costs` - API cost breakdown by service
+- `GET /metrics/errors` - Error statistics and recent errors
 
 **Conversation Management:** (11 endpoints)
 - `GET /conversations/` - List all conversations with pagination

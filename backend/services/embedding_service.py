@@ -6,9 +6,12 @@ Uses sentence-transformers/all-MiniLM-L6-v2 (384-dimensional embeddings).
 """
 
 import re
+import time
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from backend import models
+from backend.services.metrics_service import MetricsService
+from backend.database import SessionLocal
 import logging
 
 logger = logging.getLogger(__name__)
@@ -160,11 +163,38 @@ def embed_text(text: str) -> Optional[List[float]]:
         return None
 
     try:
+        # Track generation time (Phase 8)
+        start_time = time.time()
+
+        # Check for PII before embedding
+        pii_detected = detect_pii(text)
+
         model = get_embedding_model()
 
         # Encode text to embedding
         # The model handles tokenization and truncation automatically
         embedding = model.encode(text, convert_to_numpy=True)
+
+        # Calculate generation time
+        generation_time_ms = (time.time() - start_time) * 1000
+
+        # Record metrics (Phase 8)
+        try:
+            db = SessionLocal()
+            metrics_service = MetricsService(db)
+            metrics_service.record_event(
+                event_type="embedding",
+                event_name="text_embedded",
+                value=generation_time_ms,
+                metadata={
+                    "text_length": len(text),
+                    "pii_detected": pii_detected,
+                    "model": "all-MiniLM-L6-v2"
+                }
+            )
+            db.close()
+        except Exception as e:
+            logger.error(f"Failed to record embedding metrics: {e}")
 
         # Convert numpy array to Python list for JSON serialization
         return embedding.tolist()
@@ -191,10 +221,38 @@ def embed_batch(texts: List[str]) -> List[List[float]]:
         return []
 
     try:
+        # Track generation time (Phase 8)
+        start_time = time.time()
+
+        # Count PII occurrences in batch
+        pii_count = sum(1 for text in texts if detect_pii(text))
+
         model = get_embedding_model()
 
         # Batch encode (much faster than individual encodes)
         embeddings = model.encode(texts, convert_to_numpy=True, show_progress_bar=False)
+
+        # Calculate generation time
+        generation_time_ms = (time.time() - start_time) * 1000
+
+        # Record metrics (Phase 8)
+        try:
+            db = SessionLocal()
+            metrics_service = MetricsService(db)
+            metrics_service.record_event(
+                event_type="embedding",
+                event_name="batch_embedded",
+                value=generation_time_ms,
+                metadata={
+                    "batch_size": len(texts),
+                    "pii_detections": pii_count,
+                    "model": "all-MiniLM-L6-v2",
+                    "avg_time_per_text": generation_time_ms / len(texts) if texts else 0
+                }
+            )
+            db.close()
+        except Exception as e:
+            logger.error(f"Failed to record batch embedding metrics: {e}")
 
         # Convert to list of lists
         return [emb.tolist() for emb in embeddings]

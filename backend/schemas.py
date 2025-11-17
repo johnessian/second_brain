@@ -232,3 +232,29 @@ class SearchResponse(BaseModel):
     search_type: str
     limit: int
     threshold: float
+
+# --- Dynamic Model Configuration Schemas (Phase 8 - Step 2.5) ---
+class SummarizeRequest(BaseModel):
+    """Request schema for summarizing conversations with optional model override"""
+    model: Optional[str] = None  # Override default SUMMARY_MODEL
+    max_tokens: Optional[int] = None  # Override default MAX_SUMMARY_TOKENS
+
+    model_config = ConfigDict(from_attributes=True)
+
+class RegenerateTitleRequest(BaseModel):
+    """Request schema for regenerating conversation titles with optional model override"""
+    model: Optional[str] = None  # Override default TITLE_MODEL or SUMMARY_MODEL
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SummarizeResponse(BaseModel):
+    """Response schema for summarize endpoint with cost tracking"""
+    summary: str
+    model_used: str
+    cost_usd: float
+
+class RegenerateTitleResponse(BaseModel):
+    """Response schema for regenerate title endpoint with cost tracking"""
+    title: str
+    model_used: str
+    cost_usd: float

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Text, ForeignKey, DateTime, Table, Boolean, UniqueConstraint, JSON
+from sqlalchemy import create_engine, Column, Integer, String, Text, ForeignKey, DateTime, Table, Boolean, UniqueConstraint, JSON, Float, Numeric
 from sqlalchemy.orm import relationship
 from typing import Optional
 import datetime
@@ -236,3 +236,80 @@ class EmbeddingMigrationStatus(Base):
         if self.total_conversations == 0:
             return 0.0
         return (self.processed_conversations / self.total_conversations) * 100
+
+
+class MetricEvent(Base):
+    """
+    Store metric events for monitoring and observability.
+
+    Generic event storage for tracking system metrics including:
+    - Embedding generation performance
+    - Search query latency
+    - Error rates
+    - API usage
+
+    Phase 8: Monitoring & Observability
+    """
+    __tablename__ = "metric_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_type = Column(String(50), nullable=False, index=True)  # embedding, search, error, api_call
+    event_name = Column(String(100), nullable=False)  # Specific event name
+    value = Column(Float, nullable=True)  # Numeric value (latency, count, etc.)
+    event_metadata = Column(JSON, nullable=True)  # Flexible additional data
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+    def __repr__(self):
+        return f"<MetricEvent(id={self.id}, type={self.event_type}, name={self.event_name}, value={self.value})>"
+
+
+class ApiUsage(Base):
+    """
+    Track API usage and costs for external services.
+
+    Records API calls to:
+    - OpenAI (GPT models for summarization, title generation)
+    - HuggingFace (if applicable)
+
+    Enables cost tracking and optimization.
+
+    Phase 8: Monitoring & Observability
+    """
+    __tablename__ = "api_usage"
+
+    id = Column(Integer, primary_key=True, index=True)
+    service = Column(String(50), nullable=False, index=True)  # openai, hf
+    endpoint = Column(String(100), nullable=True)  # API endpoint
+    tokens_used = Column(Integer, nullable=True)  # For OpenAI
+    cost_usd = Column(Numeric(precision=10, scale=6), nullable=True)  # Estimated cost in USD
+    request_metadata = Column(JSON, nullable=True)  # Request details
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+    def __repr__(self):
+        return f"<ApiUsage(id={self.id}, service={self.service}, tokens={self.tokens_used}, cost=${self.cost_usd})>"
+
+
+class ErrorLog(Base):
+    """
+    Store error logs with full stack traces for debugging.
+
+    Captures:
+    - API endpoint where error occurred
+    - Exception type and message
+    - Full stack trace
+    - Sanitized request data (PII removed)
+
+    Phase 8: Monitoring & Observability
+    """
+    __tablename__ = "error_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    endpoint = Column(String(200), nullable=True)  # API endpoint
+    error_type = Column(String(100), nullable=True, index=True)  # Exception class name
+    error_message = Column(Text, nullable=True)  # Error message
+    stack_trace = Column(Text, nullable=True)  # Full traceback
+    request_data = Column(JSON, nullable=True)  # Sanitized request data
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+    def __repr__(self):
+        return f"<ErrorLog(id={self.id}, type={self.error_type}, endpoint={self.endpoint})>"

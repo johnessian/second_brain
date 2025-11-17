@@ -163,59 +163,77 @@ class ConversationService:
 
         return True
 
-    def generate_title(self, conversation: Conversation) -> Optional[str]:
+    def generate_title(
+        self,
+        conversation: Conversation,
+        model: Optional[str] = None
+    ) -> tuple[Optional[str], float, Optional[str]]:
         """
         Generate AI title for conversation.
 
         Args:
             conversation: Conversation object
+            model: Optional model override (uses settings.TITLE_MODEL or settings.SUMMARY_MODEL if None)
 
         Returns:
-            Generated title or None if failed
+            Tuple of (title, cost_usd, model_used)
         """
         transcript_text = self._get_transcript_text(conversation)
 
         try:
-            title = summarization.generate_title(transcript_text)
+            title, cost = summarization.generate_title(transcript_text, model=model)
             if title and title.strip():
                 conversation.title = title
                 self.db.commit()
                 self.db.refresh(conversation)
-                logger.info(f"Generated title for conversation {conversation.id}: {title}")
-                return title
+                # Determine which model was actually used
+                from backend.config import settings
+                used_model = model or settings.TITLE_MODEL or settings.SUMMARY_MODEL
+                logger.info(f"Generated title for conversation {conversation.id}: {title} (cost: ${cost:.6f}, model: {used_model})")
+                return title, cost, used_model
         except Exception as e:
             logger.error(f"Error generating title: {e}", exc_info=True)
 
-        return None
+        return None, 0.0, None
 
-    def generate_summary(self, conversation: Conversation) -> Optional[str]:
+    def generate_summary(
+        self,
+        conversation: Conversation,
+        model: Optional[str] = None,
+        max_tokens: Optional[int] = None
+    ) -> tuple[Optional[str], float, Optional[str]]:
         """
         Generate AI summary for conversation.
 
         Args:
             conversation: Conversation object
+            model: Optional model override (uses settings.SUMMARY_MODEL if None)
+            max_tokens: Optional max_tokens override (uses settings.MAX_SUMMARY_TOKENS if None)
 
         Returns:
-            Generated summary or None if failed
+            Tuple of (summary, cost_usd, model_used)
         """
         if not conversation.transcript_segments:
             logger.warning(f"Cannot summarize conversation {conversation.id} - no segments")
-            return None
+            return None, 0.0, None
 
         transcript_text = self._get_transcript_text(conversation)
 
         try:
-            summary = summarization.generate_summary(transcript_text)
+            summary, cost = summarization.generate_summary(transcript_text, model=model, max_tokens=max_tokens)
             if summary:
                 conversation.summary = summary
                 self.db.commit()
                 self.db.refresh(conversation)
-                logger.info(f"Generated summary for conversation {conversation.id}")
-                return summary
+                # Determine which model was actually used
+                from backend.config import settings
+                used_model = model or settings.SUMMARY_MODEL
+                logger.info(f"Generated summary for conversation {conversation.id} (cost: ${cost:.6f}, model: {used_model})")
+                return summary, cost, used_model
         except Exception as e:
             logger.error(f"Error generating summary: {e}", exc_info=True)
 
-        return None
+        return None, 0.0, None
 
     def regenerate_transcription(
         self,

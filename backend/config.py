@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str
 
     # OpenAI Configuration
-    SUMMARY_MODEL: str = "gpt-3.5-turbo"
+    SUMMARY_MODEL: str = "gpt-3.5-turbo"  # Default model for summaries
+    TITLE_MODEL: Optional[str] = None  # Default model for titles (falls back to SUMMARY_MODEL if None)
     MAX_SUMMARY_TOKENS: int = 150
 
     # WhisperX Configuration

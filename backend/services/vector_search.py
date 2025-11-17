@@ -6,10 +6,13 @@ for finding similar conversations and segments.
 """
 
 import numpy as np
+import time
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from backend import models
 from backend.services import embedding_service
+from backend.services.metrics_service import MetricsService
+from backend.database import SessionLocal
 import logging
 
 logger = logging.getLogger(__name__)
@@ -226,6 +229,9 @@ def search_by_text(
     if not query_text or not query_text.strip():
         return []
 
+    # Track search latency (Phase 8)
+    start_time = time.time()
+
     # Sanitize PII from query (security requirement)
     sanitized_query = embedding_service.sanitize_text(query_text)
 
@@ -237,19 +243,44 @@ def search_by_text(
 
     # Perform vector search
     if search_type == "segments":
-        return search_segments(
+        results = search_segments(
             db=db,
             query_embedding=query_embedding,
             limit=limit,
             threshold=threshold
         )
     else:  # Default to conversations
-        return search_conversations(
+        results = search_conversations(
             db=db,
             query_embedding=query_embedding,
             limit=limit,
             threshold=threshold
         )
+
+    # Calculate search latency
+    search_latency_ms = (time.time() - start_time) * 1000
+
+    # Record search metrics (Phase 8)
+    try:
+        metrics_db = SessionLocal()
+        metrics_service = MetricsService(metrics_db)
+        metrics_service.record_event(
+            event_type="search",
+            event_name="search_executed",
+            value=search_latency_ms,
+            metadata={
+                "search_type": search_type,
+                "query_length": len(query_text),
+                "results_count": len(results),
+                "limit": limit,
+                "threshold": threshold
+            }
+        )
+        metrics_db.close()
+    except Exception as e:
+        logger.error(f"Failed to record search metrics: {e}")
+
+    return results
 
 
 # =============================================================================

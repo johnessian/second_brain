@@ -16,7 +16,7 @@ load_dotenv()
 from backend import models, database
 from backend.config import settings
 from backend import transcription
-from backend.routers import conversations, speakers, segments, tags, health, queue, search
+from backend.routers import conversations, speakers, segments, tags, health, queue, search, metrics
 from backend.middleware import (
     global_exception_handler,
     validation_exception_handler,
@@ -25,6 +25,7 @@ from backend.middleware import (
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
 )
+from backend.middleware.metrics_middleware import MetricsMiddleware
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -64,6 +65,10 @@ app.add_middleware(RateLimitMiddleware)
 # Feature Flag Middleware - Adds X-Mode header to all responses
 app.add_middleware(FeatureFlagMiddleware)
 
+# Metrics Middleware - Automatic request/response tracking (Phase 8)
+# Records latency, errors, and response codes for all endpoints
+app.add_middleware(MetricsMiddleware)
+
 # Startup event - preload transcription models and start queue worker
 @app.on_event("startup")
 async def startup_event():
@@ -92,6 +97,7 @@ def read_root():
 app.include_router(health.router)  # Health check endpoints (no prefix)
 app.include_router(queue.router)  # Queue management and WebSocket
 app.include_router(search.router)  # Semantic search (HybridRAG mode only)
+app.include_router(metrics.router)  # Metrics and observability endpoints (Phase 8)
 app.include_router(conversations.router)
 app.include_router(speakers.router)
 app.include_router(segments.router)

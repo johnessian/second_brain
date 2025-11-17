@@ -275,12 +275,22 @@ def regenerate_transcription(
     return conversation
 
 
-@router.post("/{conversation_id}/summarize", response_model=schemas.Conversation)
+@router.post("/{conversation_id}/summarize", response_model=schemas.SummarizeResponse)
 def summarize_conversation(
     conversation_id: int,
+    request: schemas.SummarizeRequest = schemas.SummarizeRequest(),
     db: Session = Depends(get_db)
 ):
-    """Generate summary for a conversation."""
+    """
+    Generate summary for a conversation with optional model override.
+
+    Args:
+        conversation_id: ID of the conversation to summarize
+        request: Optional model and max_tokens overrides
+
+    Returns:
+        SummarizeResponse with summary, model_used, and cost_usd
+    """
     conversation_service = ConversationService(db)
     conversation = conversation_service.get_by_id(conversation_id)
 
@@ -290,23 +300,36 @@ def summarize_conversation(
     if not conversation.transcript_segments:
         raise HTTPException(status_code=400, detail="Cannot summarize conversation with no transcript segments.")
 
-    summary = conversation_service.generate_summary(conversation)
+    summary, cost, model_used = conversation_service.generate_summary(
+        conversation,
+        model=request.model,
+        max_tokens=request.max_tokens
+    )
     if not summary:
         raise HTTPException(status_code=500, detail="Summary generation failed")
 
-    return conversation
+    return schemas.SummarizeResponse(
+        summary=summary,
+        model_used=model_used,
+        cost_usd=cost
+    )
 
 
-@router.post("/{conversation_id}/regenerate_title", response_model=schemas.Conversation)
+@router.post("/{conversation_id}/regenerate_title", response_model=schemas.RegenerateTitleResponse)
 def regenerate_title(
     conversation_id: int,
+    request: schemas.RegenerateTitleRequest = schemas.RegenerateTitleRequest(),
     db: Session = Depends(get_db)
 ):
     """
-    Regenerate the title for a conversation based on its transcript.
+    Regenerate the title for a conversation based on its transcript with optional model override.
 
     Args:
         conversation_id: The ID of the conversation to regenerate the title for
+        request: Optional model override
+
+    Returns:
+        RegenerateTitleResponse with title, model_used, and cost_usd
     """
     conversation_service = ConversationService(db)
     conversation = conversation_service.get_by_id(conversation_id)
@@ -317,23 +340,35 @@ def regenerate_title(
     if not conversation.transcript_segments:
         raise HTTPException(status_code=400, detail="Conversation has no transcript segments.")
 
-    title = conversation_service.generate_title(conversation)
+    title, cost, model_used = conversation_service.generate_title(
+        conversation,
+        model=request.model
+    )
     if not title:
         raise HTTPException(status_code=500, detail="Title generation failed")
 
-    return conversation
+    return schemas.RegenerateTitleResponse(
+        title=title,
+        model_used=model_used,
+        cost_usd=cost
+    )
 
 
-@router.post("/{conversation_id}/regenerate_summary", response_model=schemas.Conversation)
+@router.post("/{conversation_id}/regenerate_summary", response_model=schemas.SummarizeResponse)
 def regenerate_summary(
     conversation_id: int,
+    request: schemas.SummarizeRequest = schemas.SummarizeRequest(),
     db: Session = Depends(get_db)
 ):
     """
-    Regenerate the summary for a conversation based on its transcript.
+    Regenerate the summary for a conversation based on its transcript with optional model override.
 
     Args:
         conversation_id: The ID of the conversation to regenerate the summary for
+        request: Optional model and max_tokens overrides
+
+    Returns:
+        SummarizeResponse with summary, model_used, and cost_usd
     """
     conversation_service = ConversationService(db)
     conversation = conversation_service.get_by_id(conversation_id)
@@ -344,11 +379,19 @@ def regenerate_summary(
     if not conversation.transcript_segments:
         raise HTTPException(status_code=400, detail="Conversation has no transcript segments")
 
-    summary = conversation_service.generate_summary(conversation)
+    summary, cost, model_used = conversation_service.generate_summary(
+        conversation,
+        model=request.model,
+        max_tokens=request.max_tokens
+    )
     if not summary:
         raise HTTPException(status_code=500, detail="Failed to generate a new summary")
 
-    return conversation
+    return schemas.SummarizeResponse(
+        summary=summary,
+        model_used=model_used,
+        cost_usd=cost
+    )
 
 
 @router.delete("/{conversation_id}", response_model=schemas.DeleteResponse)
