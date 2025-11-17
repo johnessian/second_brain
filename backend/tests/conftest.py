@@ -75,3 +75,41 @@ def client(test_db):
         yield test_client
 
     app.dependency_overrides.clear()
+
+
+# =============================================================================
+# Test Utility Functions
+# =============================================================================
+
+def refresh_and_query(db_session, model):
+    """
+    Refresh database session and query a model.
+
+    This utility function solves the session isolation issue where the test's
+    database session doesn't see committed changes from middleware or background
+    tasks that use independent SessionLocal() sessions.
+
+    The db_session.expire_all() call forces SQLAlchemy to reload all instances
+    from the database on next access, ensuring we see data committed by other
+    sessions.
+
+    Usage:
+        # Instead of:
+        errors = db_session.query(ErrorLog).all()
+
+        # Use:
+        errors = refresh_and_query(db_session, ErrorLog)
+
+    Args:
+        db_session: SQLAlchemy database session (from test fixture)
+        model: SQLAlchemy model class to query
+
+    Returns:
+        list: All instances of the model from database
+
+    See Also:
+        - Phase 12 requirements in backend/docs/PHASE_9_PLUS_REQUIREMENTS.md
+        - Session isolation issue documented in SESSION_HANDOFF_2025_01_17.md
+    """
+    db_session.expire_all()
+    return db_session.query(model).all()

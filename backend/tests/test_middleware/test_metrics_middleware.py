@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from backend.database import SessionLocal
 from backend.models import MetricEvent, ErrorLog
 from backend.middleware.metrics_middleware import MetricsMiddleware
+from backend.tests.conftest import refresh_and_query
 
 
 @pytest.fixture
@@ -194,7 +195,8 @@ def test_middleware_captures_http_exceptions(client, db_session):
     assert response.status_code == 400
 
     # Check that error was logged
-    error_logs = db_session.query(ErrorLog).all()
+    # Use refresh_and_query to see middleware's committed changes (Phase 12 fix)
+    error_logs = refresh_and_query(db_session, ErrorLog)
 
     assert len(error_logs) == 1
     error = error_logs[0]
@@ -218,7 +220,8 @@ def test_middleware_captures_unhandled_exceptions(client, db_session):
     assert response.status_code == 500
 
     # Check that error was logged
-    error_logs = db_session.query(ErrorLog).all()
+    # Use refresh_and_query to see middleware's committed changes (Phase 12 fix)
+    error_logs = refresh_and_query(db_session, ErrorLog)
 
     assert len(error_logs) == 1
     error = error_logs[0]
