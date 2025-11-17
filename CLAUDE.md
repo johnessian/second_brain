@@ -8,6 +8,48 @@ A local self-hosted transcription application that processes audio/video files u
 
 **Architecture:** FastAPI backend + React frontend with SQLite database
 
+---
+
+## ⚠️ CRITICAL DEVELOPMENT PROTOCOL
+
+**MANDATORY REQUIREMENT - READ FIRST:**
+
+When working on this codebase, you **MUST** follow this protocol:
+
+1. **ASK BEFORE IMPLEMENTING**: Before making any code changes, plans, or sub-plans, ask the user ALL questions you have about:
+   - Requirements and expected behavior
+   - Implementation choices and alternatives
+   - Architecture decisions
+   - Trade-offs between approaches
+   - Edge cases and error handling
+   - Testing strategies
+
+2. **DO NOT PROCEED WITH QUESTIONS**: If you have ANY questions or uncertainties, **STOP** and ask the user. Do NOT:
+   - Assume the user's preferences
+   - Make implementation choices without explicit confirmation
+   - Proceed with "best guesses"
+   - Start coding before all requirements are clear
+
+3. **WAIT FOR ANSWERS**: Only proceed with implementation AFTER:
+   - All your questions have been answered
+   - Requirements are crystal clear
+   - Implementation approach is approved
+   - You have explicit user confirmation to proceed
+
+**Why This Matters**: This ensures we build exactly what the user wants, avoid rework, and maintain alignment between expectations and implementation.
+
+**Example Good Practice**:
+- ✅ "I have 3 questions about the error handling approach before I start coding..."
+- ✅ "Should I use approach A (pros/cons) or approach B (pros/cons)?"
+- ✅ "Here's my implementation plan. Does this match your expectations?"
+
+**Example Bad Practice**:
+- ❌ "I'll assume you want X and implement it..."
+- ❌ "Starting implementation now..." (without asking clarifying questions)
+- ❌ "I made implementation choice Y because it seemed reasonable..."
+
+---
+
 ## Development Commands
 
 ### Start Full Application
