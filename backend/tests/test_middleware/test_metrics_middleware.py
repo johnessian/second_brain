@@ -12,18 +12,32 @@ TDD Status: RED - Tests written first, should fail until middleware is implement
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
 from backend.models import MetricEvent, ErrorLog
 from backend.middleware.metrics_middleware import MetricsMiddleware
+from backend.middleware.exception_handlers import (
+    http_exception_handler,
+    unhandled_exception_handler
+)
 from backend.tests.conftest import refresh_and_query
 
 
 @pytest.fixture
 def app():
-    """Create a test FastAPI app with metrics middleware."""
+    """
+    Create a test FastAPI app with metrics middleware and exception handlers.
+
+    Phase 12: Added exception handlers to test error logging.
+    """
     test_app = FastAPI()
+
+    # Register exception handlers (Phase 12)
+    test_app.add_exception_handler(Exception, unhandled_exception_handler)
+    test_app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 
     # Add metrics middleware
     test_app.add_middleware(MetricsMiddleware)
@@ -182,37 +196,57 @@ def test_middleware_tracks_multiple_requests(client, db_session):
 
 def test_middleware_captures_http_exceptions(client, db_session):
     """
-    Test that middleware captures HTTPException errors.
+    Test that exception handlers capture HTTPException errors.
+
+    Phase 12: Error logging moved from middleware to exception handlers.
+    Background tasks ensure error is logged after response is sent.
 
     Should create an ErrorLog with:
     - endpoint: Request path
     - error_type: Exception class name
     - error_message: Exception message
+    - status_code: HTTP status code
+    - error_fingerprint: MD5 hash for deduplication
     - request_data: Sanitized request info
+    - stack_trace: None (HTTPException doesn't need traces)
     """
     response = client.get("/test/error")
 
     assert response.status_code == 400
 
     # Check that error was logged
-    # Use refresh_and_query to see middleware's committed changes (Phase 12 fix)
+    # Use refresh_and_query to see exception handler's committed changes
     error_logs = refresh_and_query(db_session, ErrorLog)
 
     assert len(error_logs) == 1
     error = error_logs[0]
 
+    # Verify basic error info
     assert error.endpoint == "/test/error"
     assert error.error_type == "HTTPException"
     assert "Test error" in error.error_message
+
+    # Phase 12: Verify new columns
+    assert error.status_code == 400
+    assert error.error_fingerprint is not None
+    assert len(error.error_fingerprint) == 32  # MD5 hex digest
+    assert error.stack_trace is None  # HTTPException doesn't get stack traces
+
+    # Verify request data
     assert error.request_data is not None
     assert error.request_data["method"] == "GET"
 
 
 def test_middleware_captures_unhandled_exceptions(client, db_session):
     """
-    Test that middleware captures unhandled exceptions.
+    Test that exception handlers capture unhandled exceptions.
 
-    Should log the exception and include full stack trace.
+    Phase 12: Error logging moved from middleware to exception handlers.
+
+    Should log the exception with:
+    - Full stack trace (for 5xx errors)
+    - status_code: 500
+    - error_fingerprint: MD5 hash for deduplication
     """
     # This will raise a 500 error due to unhandled exception
     response = client.get("/test/exception")
@@ -220,15 +254,23 @@ def test_middleware_captures_unhandled_exceptions(client, db_session):
     assert response.status_code == 500
 
     # Check that error was logged
-    # Use refresh_and_query to see middleware's committed changes (Phase 12 fix)
+    # Use refresh_and_query to see exception handler's committed changes
     error_logs = refresh_and_query(db_session, ErrorLog)
 
     assert len(error_logs) == 1
     error = error_logs[0]
 
+    # Verify basic error info
     assert error.endpoint == "/test/exception"
     assert error.error_type == "ValueError"
     assert "Test exception" in error.error_message
+
+    # Phase 12: Verify new columns
+    assert error.status_code == 500
+    assert error.error_fingerprint is not None
+    assert len(error.error_fingerprint) == 32  # MD5 hex digest
+
+    # Verify stack trace (unhandled exceptions SHOULD have traces)
     assert error.stack_trace is not None
     assert "Traceback" in error.stack_trace
 

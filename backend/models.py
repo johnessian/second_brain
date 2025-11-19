@@ -296,10 +296,13 @@ class ErrorLog(Base):
     Captures:
     - API endpoint where error occurred
     - Exception type and message
+    - HTTP status code
     - Full stack trace
     - Sanitized request data (PII removed)
+    - Error fingerprint for deduplication
 
     Phase 8: Monitoring & Observability
+    Phase 12: Added status_code and error_fingerprint for improved error tracking
     """
     __tablename__ = "error_logs"
 
@@ -307,9 +310,11 @@ class ErrorLog(Base):
     endpoint = Column(String(200), nullable=True)  # API endpoint
     error_type = Column(String(100), nullable=True, index=True)  # Exception class name
     error_message = Column(Text, nullable=True)  # Error message
+    status_code = Column(Integer, nullable=True, index=True)  # HTTP status code (400, 404, 500, etc.)
     stack_trace = Column(Text, nullable=True)  # Full traceback
     request_data = Column(JSON, nullable=True)  # Sanitized request data
+    error_fingerprint = Column(String(32), nullable=True, index=True)  # MD5 hash for deduplication
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
 
     def __repr__(self):
-        return f"<ErrorLog(id={self.id}, type={self.error_type}, endpoint={self.endpoint})>"
+        return f"<ErrorLog(id={self.id}, type={self.error_type}, status={self.status_code}, endpoint={self.endpoint})>"

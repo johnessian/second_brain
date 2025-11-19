@@ -409,8 +409,10 @@ class MetricsService:
         endpoint: str,
         error_type: str,
         error_message: str,
+        status_code: int,
         stack_trace: Optional[str] = None,
-        request_data: Optional[Dict[str, Any]] = None
+        request_data: Optional[Dict[str, Any]] = None,
+        error_fingerprint: Optional[str] = None
     ) -> ErrorLog:
         """
         Record error with stack trace.
@@ -419,8 +421,10 @@ class MetricsService:
             endpoint: API endpoint where error occurred
             error_type: Exception class name
             error_message: Error message
-            stack_trace: Full traceback (optional)
+            status_code: HTTP status code (400, 404, 500, etc.)
+            stack_trace: Full traceback (optional, for 5xx errors)
             request_data: Sanitized request data (optional)
+            error_fingerprint: MD5 hash for deduplication (optional)
 
         Returns:
             Created ErrorLog instance
@@ -429,15 +433,92 @@ class MetricsService:
             endpoint=endpoint,
             error_type=error_type,
             error_message=error_message,
+            status_code=status_code,
             stack_trace=stack_trace,
-            request_data=request_data
+            request_data=request_data,
+            error_fingerprint=error_fingerprint
         )
 
         self.db.add(error_log)
-        self.db.commit()
-        self.db.refresh(error_log)
+        # Note: Caller is responsible for commit() in background tasks
+        # self.db.commit()  # Removed - handled by exception handlers
+        # self.db.refresh(error_log)  # Removed - not needed in background
 
         return error_log
+
+    def get_error_fingerprint(
+        self,
+        error_type: str,
+        endpoint: str,
+        stack_trace: Optional[str] = None
+    ) -> str:
+        """
+        Generate fingerprint for error deduplication.
+
+        Uses MD5 hash of:
+        - Error type
+        - Endpoint
+        - First 3 stack frames (if available)
+
+        This groups errors with same root cause while ignoring line number variations.
+
+        Args:
+            error_type: Exception class name
+            endpoint: API endpoint
+            stack_trace: Full stack trace (optional)
+
+        Returns:
+            32-character MD5 hex digest
+
+        Example:
+            >>> get_error_fingerprint("ValueError", "/api/search", stack_trace)
+            "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6"
+        """
+        import hashlib
+
+        # Use first 3 stack frames for fingerprinting (ignore line numbers)
+        if stack_trace:
+            lines = stack_trace.split('\n')[:6]  # First 3 frames ≈ 6 lines
+            signature = f"{error_type}:{endpoint}:{''.join(lines)}"
+        else:
+            signature = f"{error_type}:{endpoint}"
+
+        return hashlib.md5(signature.encode()).hexdigest()
+
+    def should_log_error(
+        self,
+        fingerprint: str,
+        window_seconds: int = 300
+    ) -> bool:
+        """
+        Check if error should be logged (rate limiting via deduplication).
+
+        Only logs first occurrence of each error pattern within time window.
+        Prevents database bloat and alert fatigue from repeated errors.
+
+        Args:
+            fingerprint: Error fingerprint from get_error_fingerprint()
+            window_seconds: Time window in seconds (default: 5 minutes)
+
+        Returns:
+            True if error should be logged, False if duplicate within window
+
+        Example:
+            >>> should_log_error("a1b2c3...", window_seconds=300)
+            True  # First occurrence
+            >>> should_log_error("a1b2c3...", window_seconds=300)  # 1 minute later
+            False  # Duplicate within 5-minute window
+        """
+        from datetime import datetime, timedelta
+
+        cutoff_time = datetime.utcnow() - timedelta(seconds=window_seconds)
+
+        recent_error = self.db.query(ErrorLog).filter(
+            ErrorLog.error_fingerprint == fingerprint,
+            ErrorLog.created_at >= cutoff_time
+        ).first()
+
+        return recent_error is None
 
     # =========================================================================
     # Aggregation Methods

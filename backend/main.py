@@ -18,14 +18,16 @@ from backend.config import settings
 from backend import transcription
 from backend.routers import conversations, speakers, segments, tags, health, queue, search, metrics
 from backend.middleware import (
-    global_exception_handler,
-    validation_exception_handler,
-    http_exception_handler,
+    validation_exception_handler,  # Keep from old error_handler.py
     FeatureFlagMiddleware,
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
 )
 from backend.middleware.metrics_middleware import MetricsMiddleware
+from backend.middleware.exception_handlers import (
+    http_exception_handler,
+    unhandled_exception_handler,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -41,9 +43,10 @@ app = FastAPI(
 )
 
 # Register exception handlers (must be before CORS middleware)
-app.add_exception_handler(Exception, global_exception_handler)
-app.add_exception_handler(RequestValidationError, validation_exception_handler)
-app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+# Phase 12: New exception handlers with background task logging
+app.add_exception_handler(Exception, unhandled_exception_handler)  # Catch all unhandled exceptions
+app.add_exception_handler(RequestValidationError, validation_exception_handler)  # Validation errors
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # HTTP exceptions (400, 404, etc.)
 
 # CORS Configuration
 app.add_middleware(

@@ -1,24 +1,24 @@
 """
-Metrics Middleware - Phase 8, Step 3
+Metrics Middleware - Phase 8, Step 3 / Phase 12
 
-Automatically tracks request/response metrics, latency, and errors for all API endpoints.
+Automatically tracks request/response metrics and latency for all API endpoints.
 
 Features:
 - Request latency tracking
-- Automatic error capture with stack traces
 - Response status code tracking
 - Health check endpoint exclusion
 - Sensitive data sanitization
+
+Phase 12: Error logging moved to exception handlers (backend/middleware/exception_handlers.py).
+Middleware now focuses solely on performance metrics.
 """
 
 import time
-import traceback
 import re
 from typing import Callable
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
-from fastapi import HTTPException
 import logging
 
 from backend.database import SessionLocal
@@ -126,63 +126,31 @@ class MetricsMiddleware(BaseHTTPMiddleware):
 
         # Record start time
         start_time = time.time()
-        status_code = 500  # Default to error if something goes wrong
-        error_occurred = False
-        error_info = None
 
+        # Process request (exception handlers will handle errors)
+        response = await call_next(request)
+
+        # Calculate latency
+        latency_ms = (time.time() - start_time) * 1000
+
+        # Record metrics in background (don't block response)
         try:
-            # Process request
-            response = await call_next(request)
-            status_code = response.status_code
+            self._record_metrics(
+                request=request,
+                status_code=response.status_code,
+                latency_ms=latency_ms
+            )
+        except Exception as metrics_error:
+            # Log but don't fail the request if metrics recording fails
+            logger.error(f"Failed to record metrics: {metrics_error}", exc_info=True)
 
-            return response
-
-        except HTTPException as e:
-            # Capture HTTP exceptions
-            status_code = e.status_code
-            error_occurred = True
-            error_info = {
-                "error_type": "HTTPException",
-                "error_message": e.detail,
-                "status_code": e.status_code
-            }
-            # Re-raise to let FastAPI handle it
-            raise
-
-        except Exception as e:
-            # Capture unhandled exceptions
-            status_code = 500
-            error_occurred = True
-            error_info = {
-                "error_type": type(e).__name__,
-                "error_message": str(e),
-                "stack_trace": traceback.format_exc()
-            }
-            # Re-raise to let FastAPI handle it
-            raise
-
-        finally:
-            # Calculate latency
-            latency_ms = (time.time() - start_time) * 1000
-
-            # Record metrics in background (don't block response)
-            try:
-                self._record_metrics(
-                    request=request,
-                    status_code=status_code,
-                    latency_ms=latency_ms,
-                    error_info=error_info
-                )
-            except Exception as metrics_error:
-                # Log but don't fail the request if metrics recording fails
-                logger.error(f"Failed to record metrics: {metrics_error}", exc_info=True)
+        return response
 
     def _record_metrics(
         self,
         request: Request,
         status_code: int,
-        latency_ms: float,
-        error_info: dict = None
+        latency_ms: float
     ):
         """
         Record metrics to database.
@@ -190,11 +158,13 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         Uses a separate database session to avoid interfering with
         request-scoped sessions.
 
+        Phase 12: Error logging moved to exception handlers (with background tasks).
+        Middleware now only records latency metrics.
+
         Args:
             request: HTTP request
             status_code: Response status code
             latency_ms: Request latency in milliseconds
-            error_info: Optional error information
         """
         # Create separate DB session for metrics
         db = SessionLocal()
@@ -219,24 +189,6 @@ class MetricsMiddleware(BaseHTTPMiddleware):
                 value=latency_ms,
                 metadata=metadata
             )
-
-            # Record error if one occurred
-            if error_info:
-                # Prepare request data for error log
-                request_data = {
-                    "method": request.method,
-                    "path": request.url.path,
-                    "query_params": sanitize_data(dict(request.query_params)) if request.query_params else None,
-                }
-
-                # Record error log
-                metrics_service.record_error(
-                    endpoint=request.url.path,
-                    error_type=error_info["error_type"],
-                    error_message=error_info["error_message"],
-                    stack_trace=error_info.get("stack_trace"),
-                    request_data=request_data
-                )
 
             logger.debug(
                 f"Metrics recorded: {request.method} {request.url.path} "
