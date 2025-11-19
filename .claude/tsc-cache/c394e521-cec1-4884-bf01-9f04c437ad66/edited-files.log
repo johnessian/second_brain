@@ -119,3 +119,11 @@
 1763580126:/home/ionut/16-transcripter/backend/middleware/exception_handlers.py:backend
 1763580138:/home/ionut/16-transcripter/backend/middleware/exception_handlers.py:backend
 1763580152:/home/ionut/16-transcripter/backend/middleware/exception_handlers.py:backend
+1763582370:/home/ionut/16-transcripter/backend/tests/test_middleware/test_metrics_middleware.py:backend
+1763582493:/home/ionut/16-transcripter/backend/tests/test_middleware/test_metrics_middleware.py:backend
+1763582581:/home/ionut/16-transcripter/backend/middleware/metrics_middleware.py:backend
+1763582685:/home/ionut/16-transcripter/backend/tests/test_services/test_metrics_service.py:backend
+1763582691:/home/ionut/16-transcripter/backend/tests/test_services/test_metrics_service.py:backend
+1763582701:/home/ionut/16-transcripter/backend/tests/test_services/test_metrics_service.py:backend
+1763582707:/home/ionut/16-transcripter/backend/tests/test_services/test_metrics_service.py:backend
+1763582835:/home/ionut/16-transcripter/backend/services/metrics_service.py:backend

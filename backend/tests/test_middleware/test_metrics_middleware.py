@@ -69,7 +69,7 @@ def app():
 @pytest.fixture
 def client(app):
     """Create a test client."""
-    return TestClient(app)
+    return TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture
@@ -358,7 +358,10 @@ def test_middleware_tracks_server_error_responses(client, db_session):
 
     assert response.status_code == 500
 
-    event = db_session.query(MetricEvent).first()
+    # Use refresh_and_query to see middleware's committed changes
+    events = refresh_and_query(db_session, MetricEvent)
+    assert len(events) > 0, "Middleware should have recorded a metric event"
+    event = events[0]
     assert event.event_metadata["status_code"] == 500
 
 

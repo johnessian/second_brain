@@ -440,9 +440,8 @@ class MetricsService:
         )
 
         self.db.add(error_log)
-        # Note: Caller is responsible for commit() in background tasks
-        # self.db.commit()  # Removed - handled by exception handlers
-        # self.db.refresh(error_log)  # Removed - not needed in background
+        self.db.commit()
+        self.db.refresh(error_log)
 
         return error_log
 

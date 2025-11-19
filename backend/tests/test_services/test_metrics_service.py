@@ -194,6 +194,7 @@ def test_record_error(metrics_service, db_session):
         endpoint="/conversations/123/summarize",
         error_type="OpenAIError",
         error_message="Rate limit exceeded",
+        status_code=500,
         stack_trace="Traceback (most recent call last):\n  File..."
     )
 
@@ -212,6 +213,7 @@ def test_record_error_with_request_data(metrics_service, db_session):
         endpoint="/search",
         error_type="ValueError",
         error_message="Invalid query parameter",
+        status_code=400,
         request_data={"query": "test", "limit": -1}
     )
 
@@ -249,7 +251,7 @@ def test_get_summary_metrics(metrics_service, db_session):
     metrics_service.record_event("embedding", "generated", value=50.0)
     metrics_service.record_event("search", "executed", value=100.0)
     metrics_service.record_api_usage("openai", "chat/gpt-4o", 1000, 0.010)
-    metrics_service.record_error("/test", "TestError", "Test message")
+    metrics_service.record_error("/test", "TestError", "Test message", status_code=500)
 
     summary = metrics_service.get_summary()
 
@@ -311,9 +313,9 @@ def test_get_cost_metrics(metrics_service, db_session):
 def test_get_error_metrics(metrics_service, db_session):
     """Test getting error metrics."""
     # Record errors
-    metrics_service.record_error("/api/v1/test", "ValueError", "Invalid input")
-    metrics_service.record_error("/api/v1/test", "ValueError", "Another error")
-    metrics_service.record_error("/api/v1/other", "KeyError", "Missing key")
+    metrics_service.record_error("/api/v1/test", "ValueError", "Invalid input", status_code=400)
+    metrics_service.record_error("/api/v1/test", "ValueError", "Another error", status_code=400)
+    metrics_service.record_error("/api/v1/other", "KeyError", "Missing key", status_code=500)
 
     error_metrics = metrics_service.get_error_metrics()
 

@@ -127,17 +127,32 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         # Record start time
         start_time = time.time()
 
-        # Process request (exception handlers will handle errors)
-        response = await call_next(request)
+        # Process request - handle exceptions to ensure metrics are always recorded
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+        except Exception as e:
+            # If call_next raises an exception, record 500 and re-raise
+            logger.warning(f"Exception in call_next for {request.url.path}: {e}")
+            latency_ms = (time.time() - start_time) * 1000
+            try:
+                self._record_metrics(
+                    request=request,
+                    status_code=500,
+                    latency_ms=latency_ms
+                )
+            except Exception as metrics_error:
+                logger.error(f"Failed to record metrics after exception: {metrics_error}", exc_info=True)
+            raise  # Re-raise the original exception
 
         # Calculate latency
         latency_ms = (time.time() - start_time) * 1000
 
-        # Record metrics in background (don't block response)
+        # Record metrics (don't block response)
         try:
             self._record_metrics(
                 request=request,
-                status_code=response.status_code,
+                status_code=status_code,
                 latency_ms=latency_ms
             )
         except Exception as metrics_error:
