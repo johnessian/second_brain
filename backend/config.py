@@ -40,7 +40,12 @@ class Settings(BaseSettings):
     UPLOAD_DIRECTORY: Path = Path(__file__).parent / "uploads"
 
     # Feature Flags
-    HYBRIDRAG_ENABLED: bool = False  # Default to legacy mode
+    HYBRIDRAG_ENABLED: bool = True  # Default to HybridRAG (production-tested)
+
+    # Transcription Engine Selection (Phase 13)
+    TRANSCRIPTION_ENGINE: str = "whisperx"  # Options: whisperx | whisperx_3.7 | voxtral
+    OPTION_A_ENABLED: bool = False  # Enable WhisperX 3.7.4 stack
+    VOXTRAL_ENABLED: bool = False  # Enable Voxtral (experimental)
 
     # Embedding Configuration (Phase 3)
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"

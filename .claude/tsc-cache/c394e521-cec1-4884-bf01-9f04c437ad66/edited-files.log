@@ -127,3 +127,6 @@
 1763582701:/home/ionut/16-transcripter/backend/tests/test_services/test_metrics_service.py:backend
 1763582707:/home/ionut/16-transcripter/backend/tests/test_services/test_metrics_service.py:backend
 1763582835:/home/ionut/16-transcripter/backend/services/metrics_service.py:backend
+1763934671:/home/ionut/16-transcripter/backend/config.py:backend
+1763934688:/home/ionut/16-transcripter/start:root
+1763934698:/home/ionut/16-transcripter/backend/config.py:backend

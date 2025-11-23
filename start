@@ -4,18 +4,35 @@
 # Starts both backend and frontend servers
 #
 # Usage:
-#   ./start          - Start in legacy mode (default)
-#   ./start --new    - Start in HybridRAG mode
+#   ./start              - Start with production stack (HybridRAG, WhisperX 3.3.1)
+#   ./start --new        - Start with Option A (WhisperX 3.7.4, torch 2.8+)
+#   ./start --voxtral    - Start with Voxtral (experimental, placeholder)
+#   ./start --legacy     - Start with legacy mode (no HybridRAG)
 
 # Parse command line arguments
-MODE="legacy"
-if [[ "$1" == "--new" ]]; then
-    MODE="hybridrag"
-    export HYBRIDRAG_ENABLED=true
-    echo "Starting Transcriber application in HybridRAG mode..."
-else
+MODE="production"
+TRANSCRIPTION_ENGINE="whisperx"
+
+if [[ "$1" == "--legacy" ]]; then
+    MODE="legacy"
     export HYBRIDRAG_ENABLED=false
-    echo "Starting Transcriber application in legacy mode..."
+    echo "⚠️  Starting in LEGACY mode (no HybridRAG)..."
+elif [[ "$1" == "--new" ]]; then
+    MODE="option_a"
+    export HYBRIDRAG_ENABLED=true
+    export TRANSCRIPTION_ENGINE="whisperx_3.7"
+    export OPTION_A_ENABLED=true
+    echo "Starting with Option A (WhisperX 3.7.4, torch 2.8+)..."
+elif [[ "$1" == "--voxtral" ]]; then
+    MODE="voxtral"
+    export HYBRIDRAG_ENABLED=true
+    export TRANSCRIPTION_ENGINE="voxtral"
+    export VOXTRAL_ENABLED=true
+    echo "Starting with Voxtral (experimental - placeholder)..."
+else
+    export HYBRIDRAG_ENABLED=true
+    export TRANSCRIPTION_ENGINE="whisperx"
+    echo "Starting with production stack (HybridRAG, WhisperX 3.3.1)..."
 fi
 
 # Start backend in background
