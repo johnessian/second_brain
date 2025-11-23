@@ -1,3 +1,8 @@
+# Phase 13 Dependency Notes:
+# - wandb and nemo-toolkit REMOVED (incompatible with protobuf 6.x, not actively used)
+# - Using protobuf 6.33.1 for security (no conflicts after removal)
+# - torch upgraded to 2.9.1 (will use 2.8.0 for Option A - WhisperX 3.7.4 compatibility)
+
 fastapi>=0.118.2
 uvicorn[standard]
 torch
