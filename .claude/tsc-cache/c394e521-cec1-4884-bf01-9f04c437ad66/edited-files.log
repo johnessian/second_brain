@@ -131,3 +131,8 @@
 1763934688:/home/ionut/16-transcripter/start:root
 1763934698:/home/ionut/16-transcripter/backend/config.py:backend
 1763934795:/home/ionut/16-transcripter/backend/requirements.txt:backend
+1763934844:/home/ionut/16-transcripter/backend/services/transcription/base.py:backend
+1763934862:/home/ionut/16-transcripter/backend/services/transcription/factory.py:backend
+1763934893:/home/ionut/16-transcripter/backend/services/transcription/voxtral_engine.py:backend
+1763934919:/home/ionut/16-transcripter/backend/services/transcription/whisperx_engine.py:backend
+1763934951:/home/ionut/16-transcripter/backend/services/transcription/whisperx_3_7_engine.py:backend
