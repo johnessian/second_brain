@@ -1,698 +1,571 @@
-# Session Handoff - Phase 7 Complete + Migration Complete
-
-**Date**: 2025-11-16 (Context Reset Update)
-**Session Type**: Phase 7 Complete, Migration Complete, Phase 8 Planned
-**Status**: ✅ PHASES 0-7 COMPLETE + MIGRATION COMPLETE
-**Branch**: `master` (Phase 7 complete), preparing for Phase 8
-**Current Phase**: Planning Phase 8 (Monitoring & Observability)
+# Session Handoff - Current State
+**Last Updated:** 2025-01-23
+**Session:** Phase 13 Technical Debt Sprint - Planning Complete
+**Branch:** `master`
+**Status:** 📋 **READY TO EXECUTE PHASE 13**
 
 ---
 
-## Executive Summary
+## Quick Start - What You Need to Know
 
-**What Was Accomplished This Session:**
-- ✅ Phase 7: LLM Security (OWASP LLM Top 10) - 18 tests, 3 middleware, comprehensive security
-- ✅ **CRITICAL**: HybridRAG Migration - Migrated all 29 existing conversations to embeddings
-- ✅ Phase 8 Planning: Comprehensive implementation plan for Monitoring & Observability
-- ✅ Database verification utility created
-- ✅ Comprehensive migration documentation
-- ✅ Retrospective on database location error
+### 🎯 Current State in 60 Seconds
 
-**Current State**:
-- All Phases 0-7 complete (293 tests passing)
-- 29 conversations migrated with embeddings (58 conversation embeddings, 27,272 segment embeddings)
-- Database: 228.70 MB (was 1.50 MB pre-migration)
-- Semantic search fully operational
-- Phase 8 planned and ready to implement
-- **Progress: 8/9 phases complete (89%)**
+**✅ COMPLETED THIS SESSION (2025-01-23):**
+1. **Comprehensive technical debt audit** - 87 items identified and categorized
+2. **AI model research** - Upgrade path identified (6x faster transcription)
+3. **Phase 13 implementation plan** - Complete 6-week roadmap created
+4. **Plan approved by user** - Ready for execution
 
-**Next Session Should Start With**:
-1. Begin Phase 8 RED phase (migration tests)
-2. Or review Phase 8 plan and adjust if needed
-3. Verify all 293 tests still passing
+**🟢 SYSTEM STATUS:**
+- Backend: Can be started with `./be_start`
+- Database: 29 conversations with full embeddings (40,995 total)
+- Tests: 344 tests (82%+ coverage)
+- Features: HybridRAG + all Phase 0-8, 12 features operational
+
+**📍 NEXT STEPS:**
+- **Execute Phase 13 Week 1** - Critical fixes (12 items, zero tolerance)
+- Fix security vulnerabilities in dependencies
+- Update AI models to latest versions (large-v3-turbo)
+- Modernize codebase architecture
 
 ---
 
-## Critical Context: Migration Completed
+## What Just Happened (This Session)
 
-### Database State (VERIFIED 2025-11-16 20:44)
+### Phase 13 Technical Debt Sprint - Planning Complete ✅
 
-**Location**: `/home/ionut/16-transcripter/transcriber-main.db` (project root, NOT backend/)
+**User Request:** "Fix technical debt and create comprehensive plan"
 
-**Contents**:
-- ✅ Conversations: 29
-- ✅ Transcript Segments: 13,636
-- ✅ Speakers: 99
-- ✅ Tags: 3
-- ✅ **Conversation Embeddings: 58** (29 conversations × 2 entries)
-- ✅ **Segment Embeddings: 27,272** (13,636 segments × 2 entries)
+**This Session (2025-01-23):**
 
-**Migration Results**:
-```json
-{
-  "success": true,
-  "message": "Batch embedding complete",
-  "total_conversations": 29,
-  "processed": 29,
-  "skipped": 0,
-  "errors": 0,
-  "duration_seconds": 275
-}
+1. **✅ Technical Debt Audit** (87 items found)
+   - Dispatched Plan agent for comprehensive codebase analysis
+   - Categorized by priority: 12 Critical, 23 High, 32 Medium, 20 Low
+   - Identified 8 categories: Code quality, architecture, testing, docs, config, security, frontend, backend
+
+2. **✅ AI Model Research** (large-v3-turbo upgrade path)
+   - Dispatched Plan agent for model version research
+   - Current: WhisperX 3.3.1, Whisper large-v2, Pyannote 3.3.2 (with warnings)
+   - Recommended: WhisperX 3.7.4, Whisper large-v3-turbo (6x faster), Pyannote 3.4.0
+   - Created model version checking and update strategy
+
+3. **✅ User Decisions Captured**
+   - Integration: Dedicated Phase 13 (not parallel with Phase 9)
+   - Critical Risk: Zero tolerance - fix immediately
+   - Scope: Comprehensive modernization (full refactoring)
+   - Testing: Test-First (TDD) approach
+
+4. **✅ Complete 6-Week Plan Created**
+   - Week 1: CRITICAL fixes (security, deprecations, DB sessions)
+   - Week 2: AI model modernization (6x faster transcription)
+   - Week 3: Configuration centralization
+   - Week 4: Repository pattern + domain events
+   - Week 5: Testing hardening (>90% coverage)
+   - Week 6: Documentation + Docker + CI/CD
+
+**See Full Details:** `PHASE_13_TECH_DEBT_SPRINT.md` (complete implementation plan)
+
+---
+
+## System Status
+
+### Database State (CURRENT - 2025-11-21 19:24)
+
+**Location:** `/home/ionut/16-transcripter/transcriber-main.db`
+
+```
+├── Conversations: 29
+├── Transcript Segments: 13,636
+├── Speakers: 99
+├── Tags: 3
+├── Conversation Embeddings: 87       ✅ ACTIVATED
+└── Segment Embeddings: 40,908        ✅ ACTIVATED
 ```
 
-**Database Size**: 228.70 MB (153x growth from embeddings)
-
----
-
-## Session Activity Log (Chronological)
-
-### 1. Session Continuation from Previous Context
-
-**Initial State**:
-- Phases 0-6 complete and merged to master
-- 275 tests passing
-- User requested: "continue working on phase 7"
-
-### 2. Phase 7: LLM Security (Completed)
-
-**Goal**: Comprehensive security hardening for LLM interactions (OWASP LLM Top 10)
-
-**Implementation**:
-1. **Security Tests** (`test_llm_security.py` - 690 lines, 18 tests):
-   - LLM01: Prompt injection resistance
-   - LLM02: Sensitive information disclosure (PII)
-   - LLM06: Excessive agency prevention
-   - LLM08: Vector injection attacks
-   - LLM10: Model denial of service
-
-2. **Rate Limiting Middleware** (`rate_limit_middleware.py` - 202 lines):
-   - Token bucket algorithm
-   - Per-client rate limiting (IP-based)
-   - Endpoint-specific limits:
-     - `/conversations/*/summarize`: 10 req/60s
-     - `/conversations/*/embed`: 20 req/60s
-     - `/conversations/batch-embed`: 5 req/300s
-     - `/search`: 60 req/60s
-     - `/conversations/upload_audio`: 5 req/60s
-
-3. **Security Headers Middleware** (`security_headers_middleware.py` - 121 lines):
-   - Content-Security-Policy
-   - X-Content-Type-Options: nosniff
-   - X-Frame-Options: DENY
-   - X-XSS-Protection: 1; mode=block
-   - Strict-Transport-Security (HSTS - production only)
-
-4. **Security Documentation** (`SECURITY.md` - 500+ lines):
-   - OWASP LLM Top 10 coverage
-   - Rate limiting configuration
-   - Security headers explanation
-   - PII handling guidelines
-   - Production deployment checklist
-   - Incident response procedures
-
-**Test Results**: All 293 tests passing (275 previous + 18 new)
-
-**Commit**: `4f26b38` - "feat: Phase 7 - LLM Security (OWASP LLM Top 10)"
-
----
-
-### 3. Migration Planning Request
-
-**User Request**: "before continuing with Phase 8, please create a plan to migrate all the existing conversation in the current database onto the new infrastructure, so when I start the current HybridRAG implementation, I will have access to the old conversations."
-
-**Initial Error** ❌:
-- Incorrectly identified database as empty
-- Checked wrong path: `backend/transcriber-main.db` (doesn't exist)
-- Did NOT read `.env` file first to find actual database location
-
-**User Correction** ✅:
-- "The plan is wrong, the database should **NOT** be currently empty"
-- "Use your browser automation MCP to check the open window"
-- "**MAKE SURE** you identify the **EXACT** location of the sqlite database"
-- "run a full retrospective on why you mis-identified the correct location"
-
-### 4. Correction Process (CRITICAL LEARNING)
-
-**Actions Taken**:
-1. ✅ Used browser automation (chrome-devtools) to verify UI showing 29 conversations
-2. ✅ Read `.env` file to find correct `DATABASE_URL`: `sqlite:////home/ionut/16-transcripter/transcriber-main.db`
-3. ✅ Verified actual database state: 29 conversations, 13,636 segments, 0 embeddings
-4. ✅ Created comprehensive retrospective document
-5. ✅ Created database verification utility (`scripts/verify_database.py`)
-6. ✅ Updated all migration documentation with correct information
-7. ✅ Marked incorrect documentation as deprecated
-8. ✅ Added critical database location section to CLAUDE.md
-
-**Root Cause**: Did not read configuration files FIRST before making assumptions about file locations.
-
-**Lesson**: ALWAYS read `.env` file FIRST to find actual paths. Never assume file locations.
-
----
-
-### 5. Migration Execution (Completed Successfully)
-
-**Steps Taken**:
-1. ✅ Verified database state: `python scripts/verify_database.py`
-   - Confirmed 29 conversations, 13,636 segments, 0 embeddings
-
-2. ✅ Enabled HybridRAG mode:
-   - Added `HYBRIDRAG_ENABLED=true` to `backend/.env`
-
-3. ✅ Restarted backend server to pick up new environment variable:
-   - Killed old process (PID 9750)
-   - Started with `./be_start`
-
-4. ✅ Triggered batch embedding migration:
-   ```bash
-   curl -X POST http://localhost:8000/conversations/batch-embed
-   ```
-
-5. ✅ Migration completed in 4 minutes 35 seconds (275 seconds)
-
-**Results**:
-```json
-{
-  "success": true,
-  "total_conversations": 29,
-  "processed": 29,
-  "skipped": 0,
-  "errors": 0
-}
-```
-
-6. ✅ Verified completion:
-   - Database size: 228.70 MB
-   - Conversation embeddings: 58
-   - Segment embeddings: 27,272
-
-7. ✅ Tested semantic search:
-   - "data quality observability" → Found relevant conversations
-   - "interview hiring candidate" → Found "27 Dynamic Questions to Ace Your Interviews" (similarity: 0.46)
-   - "kubernetes docker deployment" → Found "Onboarding: Configuring Docker, Helm, and JFrog"
-   - Segment-level search working: "manager promotion career" → Found exact segments (similarity: 0.67)
-
----
-
-### 6. Phase 8 Planning
-
-**Goal**: Monitoring & Observability for HybridRAG system
-
-**Created**: `backend/docs/PHASE_8_PLAN.md` (comprehensive 500+ line implementation plan)
-
-**Components Planned**:
-
-1. **Database Schema** (3 new tables):
-   - `metric_events` - Generic event tracking
-   - `api_usage` - OpenAI API usage and costs
-   - `error_logs` - Detailed error tracking with stack traces
-
-2. **Metrics Service** (`services/metrics_service.py` - ~400 lines):
-   - `record_event()`, `increment_counter()`, `record_latency()`
-   - `record_error()`, `record_api_usage()`
-   - `get_summary()`, `get_embedding_metrics()`, `get_search_metrics()`
-   - `get_error_metrics()`, `get_cost_metrics()`
-
-3. **Metrics Middleware** (`middleware/metrics_middleware.py` - ~150 lines):
-   - Automatic request/response tracking
-   - Latency measurement
-   - Error capture
-   - Status code tracking (4xx vs 5xx)
-
-4. **Instrumentation** (existing services):
-   - Embedding service: Track generation time, failures, PII detections
-   - Vector search: Track latency, result counts, query patterns
-   - Summarization: Track API usage, costs, token consumption
-
-5. **Metrics API** (5 new endpoints):
-   - `GET /metrics/summary` - Overall system health
-   - `GET /metrics/embeddings` - Embedding stats
-   - `GET /metrics/search` - Search performance
-   - `GET /metrics/errors` - Error tracking
-   - `GET /metrics/costs` - API cost tracking with monthly projections
-
-**Testing Strategy**: ~52 new tests (40 unit + 12 integration)
-
-**Estimated Effort**: 3 days
-
-**Status**: Plan complete, ready for RED phase implementation
-
----
-
-## Current Project State
-
-### Test Statistics
-- **Total Tests**: 293
-  - Original: 149 ✅
-  - Phase 0: 49 ✅
-  - Phase 1: 8 ✅ (7 passing, 1 skipped manual)
-  - Phase 2: 10 ✅
-  - Phase 3: 20 ✅
-  - Phase 4: 15 ✅
-  - Phase 5: 13 ✅
-  - Phase 6: 11 ✅
-  - Phase 7: 18 ✅
-
-### Git History (Master Branch)
-```
-4f26b38 - feat: Phase 7 - LLM Security (OWASP LLM Top 10)
-727e627 - docs: Final session handoff update - Phases 1-6 complete + merged
-dab9270 - Merge feature/hybridrag-tdd: Complete HybridRAG implementation (Phases 1-6)
-c30a239 - Phase 6: Auto-embedding (11 tests)
-a0e73fd - Phase 5: Search API integration (13 tests)
-a1508b1 - Phase 4: Vector similarity search (15 tests)
-f9d720f - Phase 3: Embedding service with PII detection (20 tests)
-40a07d1 - Phase 2: Database schema for vector embeddings (10 tests)
-52ece3e - Phase 1: Feature flags for dual-mode operation (8 tests)
-```
-
-### Dependencies Added (Phase 7)
-- No new dependencies (security features use FastAPI/Starlette built-ins)
-
-### Configuration Changes
-```python
-# backend/.env (Phase 7)
-HYBRIDRAG_ENABLED=true  # Enabled for migration
-```
-
----
-
-## Files Created/Modified This Session
-
-### Phase 7 Files
-
-1. **tests/test_security/test_llm_security.py** (NEW - 690 lines, 18 tests)
-   - Prompt injection tests
-   - PII detection tests
-   - Excessive agency prevention
-   - Vector injection tests
-   - DoS prevention tests
-
-2. **middleware/rate_limit_middleware.py** (NEW - 202 lines)
-   - Token bucket rate limiting
-   - Per-client tracking (IP-based)
-   - Endpoint-specific limits
-   - 429 responses with retry-after
-
-3. **middleware/security_headers_middleware.py** (NEW - 121 lines)
-   - CSP, X-Frame-Options, X-XSS-Protection
-   - HSTS (production only)
-   - X-Content-Type-Options
-
-4. **backend/SECURITY.md** (NEW - 500+ lines)
-   - OWASP LLM Top 10 documentation
-   - Rate limiting guide
-   - Security headers explanation
-   - Production deployment checklist
-   - Incident response procedures
-
-5. **backend/main.py** (MODIFIED)
-   - Registered `RateLimitMiddleware`
-   - Registered `SecurityHeadersMiddleware`
-
-### Migration Files
-
-6. **backend/docs/MIGRATION_PLAN.md** (NEW - 500+ lines)
-   - Comprehensive migration specification
-   - Multiple strategies documented
-   - Performance estimates
-   - Rollback procedures
-   - Testing strategy
-
-7. **backend/docs/MIGRATION_QUICK_START.md** (NEW - ~300 lines)
-   - Simple 5-step migration guide
-   - Database state verification
-   - Migration verification
-   - Troubleshooting guide
-
-8. **backend/docs/MIGRATION_SUMMARY.md** (DEPRECATED)
-   - Marked as incorrect (database was not empty)
-   - Redirects to correct documentation
-
-9. **backend/docs/RETROSPECTIVE_DATABASE_LOCATION_ERROR.md** (NEW - ~250 lines)
-   - Root cause analysis of database location error
-   - Lessons learned
-   - Prevention checklist
-   - Commitment to better processes
-
-10. **backend/scripts/verify_database.py** (NEW - ~170 lines)
-    - Reads DATABASE_URL from `.env`
-    - Parses SQLite path
-    - Reports table counts
-    - Calculates migration requirements
-    - Provides migration instructions
-
-11. **backend/models.py** (MODIFIED)
-    - Added `EmbeddingMigrationStatus` model (for future enhanced migration)
-
-12. **CLAUDE.md** (MODIFIED)
-    - Added critical database location section
-    - Documented correct vs wrong paths
-    - Added verification commands
-    - Documented current database state
-
-13. **backend/.env** (MODIFIED)
-    - Added `HYBRIDRAG_ENABLED=true`
-
-### Phase 8 Planning Files
-
-14. **backend/docs/PHASE_8_PLAN.md** (NEW - 500+ lines)
-    - Complete implementation plan
-    - Database schema specification
-    - Service API reference
-    - Testing strategy (~52 tests)
-    - Cost calculation formulas
-    - Query parameter documentation
-    - Security considerations
-    - Performance optimizations
-
----
-
-## What Works Right Now
-
-### ✅ Phase 7: LLM Security
-
-**Rate Limiting**:
+### Backend Server
+
+**Status:** 🟢 **RUNNING**
+**Process:** Background bash `be39d7`
+**Port:** 8000
+**Models Loaded:**
+- WhisperX (large-v2) - transcription
+- Pyannote - speaker diarization
+- all-MiniLM-L6-v2 - semantic embeddings
+
+**Health Check:**
 ```bash
-# Will be rate-limited after 10 requests in 60 seconds
-for i in {1..15}; do
-  curl -X POST http://localhost:8000/conversations/1/summarize
-done
-# 11th request returns: 429 Too Many Requests
+curl http://localhost:8000/health
+# {"status":"healthy","version":"0.1.0","service":"transcriber-api"}
 ```
 
-**Security Headers**:
+### API Endpoints (38 Total)
+
+**NEW - Semantic Search:**
+- `GET /search?q=QUERY&mode=semantic&limit=10`
+- `GET /search?q=QUERY&mode=semantic&search_type=segments&limit=10`
+- `GET /search?q=QUERY&mode=hybrid&limit=10`
+
+**All Other Endpoints:** Fully operational (see CLAUDE.md for complete list)
+
+---
+
+## Phase Completion Status
+
+| Phase | Status | Last Updated | Notes |
+|-------|--------|--------------|-------|
+| **0** | ✅ Complete | 2024-10 | Test infrastructure |
+| **1** | ✅ Complete | 2024-10 | Config & dependencies |
+| **2** | ✅ Complete | 2025-11-21 | Vector embeddings schema |
+| **3** | ✅ Complete | 2025-11-21 | Embedding service + PII |
+| **4** | ✅ Complete | 2025-11-21 | Vector similarity search |
+| **5** | ✅ Complete | 2025-11-21 | Search API |
+| **6** | ✅ Complete | 2025-11-21 | Auto-embedding pipeline |
+| **7** | ✅ Complete | 2025-11-16 | LLM Security (OWASP) |
+| **8** | ✅ Complete | 2025-11-16 | Monitoring & Observability |
+| **9** | 📋 Planned | - | **DEFERRED** until after Phase 13 |
+| **10** | 📋 Planned | - | Performance optimization |
+| **11** | 📋 Planned | - | Advanced analytics |
+| **12** | ✅ Complete | 2025-01-19 | Exception handlers |
+| **13** | 🚧 **ACTIVE** | 2025-01-23 | **Technical Debt Sprint (6 weeks)** |
+| **14** | 📋 Planned | - | TBD |
+| **15** | 📋 Planned | - | Multi-user support |
+| **16** | 📋 Planned | - | Production deployment |
+
+**Total Progress:** 9/16 phases complete (56%), Phase 13 planning complete
+
+---
+
+## Testing Status
+
+### Test Counts
+- **Original baseline:** 149 tests
+- **Phase 0-7:** +144 tests = 293 total
+- **Phase 8:** +51 tests = 344 total
+- **Phase 12:** Tests included in totals
+
+### Coverage
+- **Overall:** 82%+
+- **Services:** 85%+
+- **Routers:** 78%+
+
+### Recent Test Runs
+**Phase 8 Tests (2025-11-21):**
+```
+backend/tests/test_middleware/ - 32 metrics middleware tests ✅
+backend/tests/test_services/test_metrics_service.py - 19 service tests ✅
+Total: 51 Phase 8 tests passing
+```
+
+**Phase 12 Tests (2025-01-19):**
+```
+All 32 metrics middleware tests passing ✅
+Exception handlers working correctly ✅
+Error logging verified ✅
+```
+
+---
+
+## Recent Git History
+
+```
+git log --oneline -5
+```
+
+**Expected output:**
+```
+6eb489e fix: Phase 12 complete - exception handler tests passing
+370cfcf docs: Add Phase 12 handoff documentation for context reset
+0794142 feat: Phase 12 - Exception handlers with error logging (WIP)
+d5d7043 docs: Phase 12 blocker - middleware exception handling architecture
+a8ee6b0 docs: Add critical development protocol to CLAUDE.md
+```
+
+**Note:** HybridRAG activation involved no code changes, only data migration.
+
+---
+
+## Configuration
+
+### Environment Variables (`backend/.env`)
+
+**Critical Settings:**
 ```bash
-curl -I http://localhost:8000/
-# Returns:
-# X-Content-Type-Options: nosniff
-# X-Frame-Options: DENY
-# X-XSS-Protection: 1; mode=block
-# Content-Security-Policy: default-src 'self'; ...
+HYBRIDRAG_ENABLED=true                    # Line 45 - HybridRAG ACTIVE
+DATABASE_URL=sqlite:////home/ionut/16-transcripter/transcriber-main.db
+HF_TOKEN=[REDACTED]
+OPENAI_API_KEY=sk-proj-UriK5...         # For summarization
+SUMMARY_MODEL=o1
+WHISPER_MODEL_SIZE=large-v2
 ```
 
-**PII Sanitization**:
-```python
-# Automatic in all embeddings and search queries
-text = "Contact john@example.com at 555-1234"
-# Embedded as: "Contact [EMAIL] at [PHONE]"
+### Server Commands
+
+**Start Backend:**
+```bash
+./be_start
 ```
 
-### ✅ HybridRAG Migration
+**Check Health:**
+```bash
+curl http://localhost:8000/health
+curl http://localhost:8000/health/ready
+```
 
-**Semantic Search** (all 29 conversations):
+**Test Semantic Search:**
+```bash
+# Conversation search
+curl "http://localhost:8000/search?q=technology&mode=semantic&limit=5"
+
+# Segment search
+curl "http://localhost:8000/search?q=networking&mode=semantic&search_type=segments&limit=5"
+```
+
+---
+
+## Important Files
+
+### Documentation (Must Read)
+- **This File:** `docs/dev/active/SESSION-HANDOFF.md` (current state)
+- **Phase 13 Plan:** `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md` ⭐ **NEW - Complete 6-week plan**
+- **HybridRAG Activation:** `docs/dev/active/HYBRIDRAG_ACTIVATION_2025_11_21.md` (comprehensive)
+- **Phase 12 Handoff:** `docs/dev/active/PHASE12_HANDOFF_2025_01_19.md`
+- **Project Guide:** `CLAUDE.md` (critical development protocols)
+
+### Core Code
+- **Embedding Service:** `backend/services/embedding_service.py`
+- **Search Service:** `backend/services/search_service.py`
+- **Conversation Service:** `backend/services/conversation_service.py`
+- **Search Router:** `backend/routers/search.py`
+- **Models:** `backend/models.py` (ConversationEmbedding, SegmentEmbedding)
+
+### Configuration
+- **Environment:** `backend/.env`
+- **App Config:** `backend/config.py`
+- **Database:** `/home/ionut/16-transcripter/transcriber-main.db` ⚠️ **ABSOLUTE PATH**
+
+---
+
+## Known Issues & Warnings
+
+### 1. Pyannote Version Mismatch (Low Priority)
+```
+Model was trained with pyannote.audio 0.0.1, yours is 3.3.2...
+Model was trained with torch 1.10.0+cu102, yours is 2.6.0+cu124...
+```
+**Impact:** None - diarization works correctly
+**Action:** Monitor, update if issues arise
+
+### 2. DateTime Deprecation (11 warnings)
+```
+datetime.datetime.utcnow() is deprecated...
+```
+**Location:** `backend/services/metrics_service.py:514`
+**Fix:** Replace with `datetime.now(UTC)`
+**Priority:** Low (functional warning)
+
+### 3. Search Result Duplicates (Cosmetic)
+**Observation:** Same conversation_id can appear multiple times in results
+**Cause:** Multiple embedding chunks from same conversation match query
+**Impact:** Minor UI issue
+**Priority:** Low (can de-duplicate in UI)
+
+---
+
+## Next Steps - Phase 13 Execution
+
+### **IMMEDIATE NEXT STEP: Week 1 - Critical Fixes** 🚨
+
+**Status:** Ready to execute
+**Duration:** 5 days (Week 1 of Phase 13)
+**Approach:** Zero tolerance - all 12 critical items MUST be fixed
+
+**Day 1-2: Security & Dependencies (8 hours)**
+1. Update security-critical dependencies (cryptography, certifi, idna)
+2. Pin all dependencies with `==` instead of `>=`
+3. Fix Pyannote version mismatch (pin to 3.4.0)
+
+**Day 2-3: Code Quality Critical (7 hours)**
+4. Fix deprecated `datetime.utcnow()` usage
+5. Fix database session management (add rollback/finally)
+6. Remove duplicate `get_db()` definition
+
+**Day 4-5: Infrastructure & Testing (15 hours)**
+7. Add environment validation (Pydantic validators)
+8. Verify Alembic migrations
+9. Add integration tests for critical paths
+
+**Quick Start Commands:**
+```bash
+# Read the complete plan
+cat docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md
+
+# Start Week 1, Task 1.1
+cd backend
+source venv/bin/activate
+pip install --upgrade cryptography certifi idna
+safety check
+```
+
+**See Full Plan:** `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md`
+
+---
+
+### Alternative: Defer Phase 13
+
+If you want to use the system or work on features first:
+
+**Option A: Use HybridRAG** (production-ready)
 ```bash
 # Search conversations
-curl "http://localhost:8000/search?q=data%20quality&type=conversations&limit=5"
+curl "http://localhost:8000/search?q=technology&mode=semantic"
 
-# Search segments
-curl "http://localhost:8000/search?q=manager%20promotion&type=segments&limit=5"
-
-# With similarity threshold
-curl "http://localhost:8000/search?q=kubernetes&threshold=0.7"
+# Upload new audio (auto-embeds)
+curl -X POST -F "file=@audio.mp3" http://localhost:8000/conversations/upload_audio
 ```
 
-**Database Verification**:
+**Option B: Start Phase 9 Instead**
+- Advanced error handling & request queue
+- Note: Technical debt will accumulate
+- Estimated: 2-3 weeks
+
+---
+
+## Quick Verification Commands
+
+### Check Database State
+```bash
+sqlite3 /home/ionut/16-transcripter/transcriber-main.db \
+  "SELECT COUNT(*) FROM conversation_embeddings; SELECT COUNT(*) FROM segment_embeddings;"
+# Expected: 87, 40908
+```
+
+### Test All Search Modes
+```bash
+# Semantic conversation search
+curl "http://localhost:8000/search?q=technology&mode=semantic&limit=3"
+
+# Semantic segment search
+curl "http://localhost:8000/search?q=networking&mode=semantic&search_type=segments&limit=3"
+
+# Hybrid search
+curl "http://localhost:8000/search?q=kubernetes&mode=hybrid&limit=3"
+```
+
+### Verify Server Health
+```bash
+curl http://localhost:8000/health
+curl http://localhost:8000/health/ready
+```
+
+### Run Phase 8 Tests
 ```bash
 cd backend
 source venv/bin/activate
-python scripts/verify_database.py
-
-# Output shows:
-# ✅ Conversation Embeddings: 58
-# ✅ Segment Embeddings: 27,272
-# ✅ FULLY MIGRATED
+python -m pytest tests/test_middleware/ tests/test_services/test_metrics_service.py -v
+# Expected: 51 tests passing
 ```
 
 ---
 
-## Remaining Phase (1 of 9)
+## Critical Context Preservation
 
-### Phase 8: Monitoring & Observability (3 days estimated)
-**Status**: Planned, ready to implement
-**Goal**: Production monitoring and logging
+### Lessons from This Session
 
-**What Needs to Be Built** (see PHASE_8_PLAN.md):
-1. Database schema for metrics storage
-2. Metrics collection service
-3. Metrics middleware for automatic tracking
-4. Instrumentation in existing services
-5. Metrics API endpoints (5 endpoints)
+1. **Migration is Fast** - 5 minutes for 29 conversations on GPU
+2. **Chunking Multiplier** - Expect 3x embeddings vs. segments (40,908 vs. 13,636)
+3. **Search Works Immediately** - No tuning needed for basic use
+4. **GPU Critical** - Would take 30-60 min on CPU vs. 5 min on GPU
+5. **Similarity Scores** - 0.15-0.30 typical range for relevant results
 
-**Testing**: ~52 new tests (40 unit + 12 integration)
+### Architectural Decisions
 
-**Total Remaining**: ~3 days of work
+1. **Used API Endpoint** for migration (not direct DB insertion)
+   - Rationale: Includes PII detection, error handling, progress tracking
+   - Alternative rejected: Direct SQL insertion
 
----
+2. **Default Threshold 0.0** (return all results)
+   - Rationale: Maximum recall, let UI filter/rank
+   - Can be tuned per-query: `?threshold=0.15`
 
-## Important Patterns Established
-
-### TDD Workflow (Applied to All Phases)
-1. **RED**: Write tests first, watch them fail with expected errors
-2. **GREEN**: Implement minimal code to make tests pass
-3. **REFACTOR**: Clean up while keeping tests green
-4. **VERIFY**: Run all test categories, ensure no regressions
-5. **COMMIT**: Git commit with detailed message
-
-### Database Location Pattern (CRITICAL)
-**ALWAYS**:
-1. Read `.env` file FIRST
-2. Parse `DATABASE_URL` value
-3. Use absolute path from configuration
-4. Never assume file locations
-
-**Correct Path**: `/home/ionut/16-transcripter/transcriber-main.db`
-**Wrong Path**: `backend/transcriber-main.db` ❌
-
-**Verification Command**:
-```bash
-cat backend/.env | grep DATABASE_URL
-# Shows: sqlite:////home/ionut/16-transcripter/transcriber-main.db
-```
-
-### Migration Pattern
-- Use existing `/conversations/batch-embed` endpoint
-- Feature-flag gated (`HYBRIDRAG_ENABLED=true`)
-- Idempotent (safe to run multiple times)
-- Server restart required after env var change
-- Verify with `scripts/verify_database.py`
-
-### Security Pattern (OWASP LLM Top 10)
-- **LLM01**: Delimiter-based isolation for prompts
-- **LLM02**: PII sanitization before embeddings
-- **LLM06**: No file system access from LLM outputs
-- **LLM08**: Rate limiting on expensive operations
-- **LLM10**: Token limits and timeout enforcement
-
----
-
-## Blockers/Issues (None Currently)
-
-**No blockers.** All 7 phases completed successfully. Migration complete. Phase 8 planned and ready for implementation.
-
----
-
-## Commands for Next Session
-
-### Verify Environment
-```bash
-cd /home/ionut/16-transcripter/backend
-git status  # Should show: On branch master
-git log --oneline -10  # Should show Phase 7 commit as latest
-```
-
-### Verify Migration Complete
-```bash
-cd backend
-source venv/bin/activate
-python scripts/verify_database.py
-
-# Expected output:
-# ✅ Conversation Embeddings: 58
-# ✅ Segment Embeddings: 27,272
-# ✅ FULLY MIGRATED
-```
-
-### Run Tests (Verify Nothing Broken)
-```bash
-# Run test categories separately (as documented)
-./venv/bin/pytest tests/test_security/test_llm_security.py -q
-./venv/bin/pytest tests/test_integration/test_auto_embedding.py -q
-./venv/bin/pytest tests/test_integration/test_search_api.py -q
-
-# Count total (should be 293)
-./venv/bin/pytest tests/ --co -q | tail -1
-```
-
-### Start Server in HybridRAG Mode
-```bash
-# Option 1: Using start script
-./start --new
-
-# Option 2: Manual
-HYBRIDRAG_ENABLED=true ./be_start
-```
-
-### Test HybridRAG Features
-```bash
-# 1. Search conversations (now works with existing 29 conversations)
-curl "http://localhost:8000/search?q=data%20quality&limit=5"
-
-# 2. Search segments
-curl "http://localhost:8000/search?q=manager%20promotion&type=segments&limit=5"
-
-# 3. Upload new audio (embeddings auto-generated)
-curl -X POST -F "file=@test.mp3" http://localhost:8000/conversations/upload_audio
-
-# 4. Re-embed specific conversation
-curl -X POST http://localhost:8000/conversations/1/embed
-```
-
-### Begin Phase 8 (If Continuing)
-```bash
-# Review Phase 8 plan
-cat backend/docs/PHASE_8_PLAN.md
-
-# Start RED phase: Create migration tests
-# Follow TDD pattern from previous phases
-```
-
----
-
-## Critical Context for Future Sessions
-
-### Why This Session Matters
-
-**Phase 7 Provides Complete Security Foundation:**
-- OWASP LLM Top 10 coverage
-- Rate limiting prevents DoS
-- Security headers prevent common web attacks
-- PII protection ensures compliance
-- Comprehensive testing (18 tests)
-
-**Migration Provides Production Readiness:**
-- All 29 existing conversations searchable
-- Semantic search fully operational
-- 27,272 segment embeddings enable fine-grained search
-- Migration utility prevents future database confusion
-
-**Phase 8 Planning Provides Clear Path Forward:**
-- Comprehensive specification
-- Proven TDD pattern
-- Clear testing strategy
-- Production-grade monitoring design
-
-### Production Readiness
-
-**Ready for Production Use:**
-✅ All 293 tests passing (82%+ coverage)
-✅ Zero regressions introduced
-✅ Security hardened (OWASP LLM Top 10)
-✅ Rate limiting prevents abuse
-✅ Migration complete (all conversations searchable)
-✅ Semantic search operational
-✅ Error handling comprehensive
-✅ PII sanitization prevents data leakage
-✅ Backward compatible (legacy mode unaffected)
-
-**Optional Improvements (Phase 8):**
-- Production monitoring and metrics
-- Cost tracking and analytics
-- Performance profiling
-- Usage analytics
-
-### Key Architectural Decisions
-
-1. **Security-First Approach**: Phase 7 before Phase 8
-   - Rationale: Security is more critical than monitoring
-   - Trade-off: Delayed monitoring, but system is secure
-
-2. **Migration Before Monitoring**: Ensured data ready before tracking it
-   - Rationale: Can't measure search performance without search data
-   - Trade-off: Monitoring not available during migration
-
-3. **Database Verification Utility**: Created prevention tool
-   - Rationale: Prevent future database location confusion
-   - Trade-off: Extra utility to maintain, but critical for reliability
-
-4. **Comprehensive Planning**: Full Phase 8 spec before implementation
-   - Rationale: Large phase benefits from detailed planning
-   - Trade-off: Time spent planning vs implementing, but reduces errors
-
-5. **Migration Idempotency**: Safe to run multiple times
-   - Rationale: Allows safe retries and incremental processing
-   - Trade-off: Complexity in skip logic, but critical for reliability
+3. **Chunking for Long Texts**
+   - Rationale: Transformer models have 512 token limit
+   - Benefit: Better granularity for segment search
 
 ### Integration Points
 
-**Phase 7 touches these parts of the system:**
-- All API endpoints (via middleware)
-- Embedding service (PII sanitization)
-- Search service (query sanitization)
-- Summarization service (rate limiting)
-- Error handling (security logging)
+**HybridRAG touches:**
+- Conversation service (auto-embed on upload)
+- Search service (semantic + hybrid modes)
+- Database (conversation_embeddings, segment_embeddings tables)
+- Search API (`GET /search` with mode parameter)
 
-**Careful when modifying:**
-- Middleware order matters (rate limit before security headers)
-- PII patterns need updating if new PII types discovered
-- Rate limits affect user experience (tune based on usage)
-- Security headers need adjustment for frontend changes
+**Be careful when modifying:**
+- Embedding model (requires re-migration if changed)
+- Search service (similarity calculations)
+- Chunking logic (affects result granularity)
 
 ---
 
-## Session Metrics
+## Troubleshooting Guide
 
-**Time Investment** (This Session):
-- Phase 7 implementation: ~3 hours
-- Migration troubleshooting: ~2 hours
-- Migration execution: ~4 minutes 35 seconds
-- Migration verification: ~30 minutes
-- Documentation updates: ~2 hours
-- Phase 8 planning: ~1.5 hours
-- **Total: ~9 hours**
+### Issue: Server Not Responding
+```bash
+# Check if running
+curl http://localhost:8000/health
 
-**Lines of Code** (This Session):
-- Production code: ~500 lines (Phase 7 + utilities)
-- Test code: ~700 lines (Phase 7)
-- Migration documentation: ~1,500 lines
-- Phase 8 planning: ~500 lines
-- **Total: ~3,200 lines**
+# If not, start it
+./be_start
+```
 
-**Test-to-Code Ratio** (Phase 7): ~1.4:1 (excellent coverage)
+### Issue: Embeddings Not Found
+```bash
+# Verify embeddings exist
+sqlite3 /home/ionut/16-transcripter/transcriber-main.db \
+  "SELECT COUNT(*) FROM conversation_embeddings;"
 
-**Bugs Found During Development**: 2
-1. Database location misidentification (fixed with retrospective + utility)
-2. Server not picking up env var change (fixed with restart)
+# If zero, re-run migration
+curl -X POST http://localhost:8000/conversations/batch-embed
+```
 
-**Regressions Introduced**: 0 (comprehensive testing caught everything)
+### Issue: Search Returns Empty
+**Possible causes:**
+1. Query too specific (no matches)
+2. Threshold too high
+3. Embeddings not generated
 
-**Database Growth**: 228.70 MB (153x growth from embeddings)
+**Solutions:**
+1. Try broader query
+2. Use `?threshold=0.0`
+3. Re-run batch embedding
 
----
-
-## Next Immediate Steps (Choose One)
-
-### Option A: Begin Phase 8 Implementation
-1. Review `backend/docs/PHASE_8_PLAN.md`
-2. Start RED phase: Create migration tests
-3. Follow TDD cycle (RED-GREEN-REFACTOR)
-4. Estimate: 3 days to complete
-
-### Option B: Pause Before Phase 8
-1. Deploy current system to production
-2. Gather real usage metrics manually
-3. Refine Phase 8 requirements based on production needs
-4. Resume Phase 8 later with real data
-
-### Option C: Skip to Phase 9 (Documentation & Polish)
-1. Phase 8 is optional (monitoring nice-to-have)
-2. Complete project with final documentation
-3. Production deployment
-4. Estimate: 3 days to complete
+### Issue: CUDA Out of Memory
+**Solutions:**
+1. Reduce batch size in embedding service
+2. Use CPU: Set `device='cpu'` in `embedding_service.py`
+3. Process fewer conversations at once
 
 ---
 
-**Last Updated**: 2025-11-16 20:50 UTC
-**Updated By**: Claude (Session completing Phase 7, Migration, and Phase 8 Planning)
-**Next Action**: Choose path forward (Option A, B, or C above)
-**Current Branch**: `master` (all changes committed)
-**Uncommitted Changes**: None (all work committed to Phase 7)
+## Session Timeline (2025-11-21)
+
+| Time | Event |
+|------|-------|
+| 19:15 | Session start - reviewed project status |
+| 19:16 | Searched episodic memory for master plan |
+| 19:17 | Verified HYBRIDRAG_ENABLED=true |
+| 19:18 | Started backend server |
+| 19:19 | Triggered batch embedding migration |
+| 19:19-19:24 | Embedding generation (5 minutes) |
+| 19:24 | Migration complete (29/29 success) |
+| 19:24 | Verified embeddings in database |
+| 19:24 | Tested semantic search - WORKING ✅ |
+| 19:27 | Created handoff documentation |
+| 19:30 | Session complete |
+
+**Total Time:** 15 minutes
+**Active Work:** 5 minutes (rest was waiting)
+
+---
+
+## Emergency Recovery
+
+### Backend Won't Start
+```bash
+# Kill existing process
+ps aux | grep uvicorn
+kill <PID>
+
+# Start fresh
+cd backend
+source venv/bin/activate
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Database Corruption
+```bash
+# Check integrity
+sqlite3 /home/ionut/16-transcripter/transcriber-main.db "PRAGMA integrity_check;"
+
+# Backup before operations
+cp transcriber-main.db transcriber-main.db.backup.$(date +%Y%m%d_%H%M%S)
+```
+
+### Re-run Embedding Migration
+```bash
+# Safe to run multiple times (idempotent)
+curl -X POST http://localhost:8000/conversations/batch-embed
+```
+
+---
+
+## For Next Session
+
+### Read First
+1. **This file (SESSION-HANDOFF.md)** - Current system state
+2. **`PHASE_13_TECH_DEBT_SPRINT.md`** ⭐ - Complete 6-week implementation plan
+3. **`CLAUDE.md`** - Critical development protocols
+4. **Use episodic memory** - Search for past decisions and context
+
+### Verify System
+```bash
+# Server running?
+curl http://localhost:8000/health
+
+# Embeddings present?
+sqlite3 /home/ionut/16-transcripter/transcriber-main.db \
+  "SELECT COUNT(*) FROM segment_embeddings;"
+
+# Tests passing?
+cd backend && python -m pytest tests/test_middleware/ -q
+```
+
+### Choose Next Action
+- **Execute Phase 13:** Start with Week 1 Critical Fixes (RECOMMENDED)
+- **Use HybridRAG:** System is production-ready (can defer Phase 13)
+- **Start Phase 9:** Advanced error handling (technical debt will accumulate)
+- **Review Plan:** Study `PHASE_13_TECH_DEBT_SPRINT.md` before deciding
+
+---
+
+**Current Branch:** `master`
+**Uncommitted Changes:** None
+**Background Processes:** None (backend can be started with `./be_start`)
+**System Status:** 📋 **READY TO EXECUTE PHASE 13**
+
+**Last Updated:** 2025-01-23
+**Next Session:** Execute Phase 13 Week 1 Critical Fixes
+
+---
+
+## Session Summary (2025-01-23)
+
+**What Was Accomplished:**
+1. ✅ Comprehensive technical debt audit (87 items)
+2. ✅ AI model upgrade research (6x faster transcription path)
+3. ✅ Complete Phase 13 implementation plan (6 weeks)
+4. ✅ User decisions captured (TDD, zero tolerance, comprehensive scope)
+5. ✅ Documentation updated (PHASE_13_TECH_DEBT_SPRINT.md + SESSION-HANDOFF.md)
+
+**Key Decisions:**
+- **Phase 13 before Phase 9:** Clean foundation before new features
+- **Test-First (TDD):** Write tests before fixes
+- **Zero tolerance Week 1:** All 12 critical items mandatory
+- **Whisper large-v3-turbo:** 6x faster than current large-v2
+- **Pyannote 3.4.0:** Avoid 4.x breaking changes
+
+**Files Created:**
+- `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md` (complete plan)
+
+**Files Modified:**
+- `docs/dev/active/SESSION-HANDOFF.md` (this file)
+
+**No Code Changes:** Planning session only
+
+**Next Immediate Action:**
+```bash
+# Start Phase 13 Week 1, Task 1.1
+cd backend
+source venv/bin/activate
+pip install --upgrade cryptography certifi idna
+safety check
+```
