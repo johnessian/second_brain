@@ -76,11 +76,40 @@ app.add_middleware(MetricsMiddleware)
 @app.on_event("startup")
 async def startup_event():
     """Preload WhisperX transcription models and start queue worker."""
-    logger.info("Attempting to preload transcription models...")
+    import torch
+
+    # Log system information
+    logger.info("=" * 70)
+    logger.info("TRANSCRIPTION ENGINE STARTUP")
+    logger.info("=" * 70)
+
+    # Detect which engine mode is active
+    engine_mode = "Production (WhisperX 3.3.1)"  # Default
+    if settings.OPTION_A_ENABLED:
+        engine_mode = "Option A (WhisperX 3.7.4)"
+    elif settings.VOXTRAL_ENABLED:
+        engine_mode = "Voxtral (Experimental)"
+    elif not settings.HYBRIDRAG_ENABLED:
+        engine_mode = "Legacy Mode (No HybridRAG)"
+
+    logger.info(f"Mode: {engine_mode}")
+    logger.info(f"Device: {'CUDA' if torch.cuda.is_available() else 'CPU'}")
+    if torch.cuda.is_available():
+        logger.info(f"CUDA Device: {torch.cuda.get_device_name(0)}")
+        logger.info(f"CUDA Version: {torch.version.cuda}")
+    logger.info(f"PyTorch Version: {torch.__version__}")
+    logger.info(f"HybridRAG Enabled: {settings.HYBRIDRAG_ENABLED}")
+    logger.info("-" * 70)
+
+    # Load models
+    logger.info("Loading transcription models...")
     if not transcription.load_models():
-        logger.warning("Transcription models failed to load at startup. Transcription might not work.")
+        logger.warning("⚠️  Transcription models failed to load at startup.")
+        logger.warning("    Transcription might not work properly.")
     else:
-        logger.info("Transcription models loaded successfully.")
+        logger.info("✅ Transcription models loaded successfully")
+
+    logger.info("=" * 70)
 
     # Start transcription queue worker
     from backend.queue_worker import transcription_worker
