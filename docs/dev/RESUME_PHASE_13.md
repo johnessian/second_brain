@@ -1,8 +1,8 @@
 # Phase 13 - Quick Resume Guide
 
-**Last Updated:** 2025-01-24 20:30 UTC
-**Status:** 62.5% Complete (5/8 phases)
-**Next:** Phase 6 - Voxtral Architecture Documentation
+**Last Updated:** 2025-01-24 22:40 UTC
+**Status:** 75% Complete (6/8 phases)
+**Next:** Phase 7 - Testing and Validation
 
 ---
 
@@ -25,7 +25,7 @@ cat docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md
 
 ---
 
-## ✅ What's Done (5/8 Phases)
+## ✅ What's Done (6/8 Phases)
 
 ### Phase 0: Pre-Flight Safety ✅
 - Git tag: `pre-phase13-migration` (rollback point)
@@ -46,7 +46,7 @@ cat docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md
 - Engine factory implemented
 - 3 engine stubs ready (WhisperX 3.3.1, 3.7.4, Voxtral)
 
-### Phase 5: Option A Implementation ✅ **NEW**
+### Phase 5: Option A Implementation ✅
 - WhisperX 3.7.4 + torch 2.8.0 stack installed
 - WhisperX37Engine fully implemented (302 lines)
 - Startup logging with engine detection
@@ -54,53 +54,61 @@ cat docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md
 - requirements_option_a.txt created (361 lines)
 - Tests: 228/364 passing (62.6%)
 
+### Phase 6: Voxtral Architecture Documentation ✅ **NEW**
+- Comprehensive integration guide (VOXTRAL_INTEGRATION_GUIDE.md, 500+ lines)
+- Detailed research findings (VOXTRAL_RESEARCH_2025_01_24.md, 800+ lines)
+- Placeholder requirements file (requirements_voxtral.txt, 150+ lines)
+- README updated with all three engine modes
+- **Key Finding:** Voxtral outperforms WhisperX but lacks word-level timestamps
+- **Blocker:** Word-level timestamps required, currently unavailable
+- **Roadmap:** 4-phase integration plan when feature available
+
 ---
 
-## 🔄 Next: Phase 6 (2 hours)
+## 🔄 Next: Phase 7 (4 hours)
 
-### Voxtral Architecture Documentation
+### Testing and Validation
 
-**Goal:** Document Voxtral integration approach and explain placeholder status
+**Goal:** Validate Option A implementation and fix test failures
 
-**Step 1: Research Voxtral capabilities**
-- Use WebSearch to find latest Voxtral features
-- Compare with WhisperX capabilities
-- Identify missing features (word-level timestamps, diarization)
-
-**Step 2: Create integration guide**
+**Step 1: Run full test suite**
 ```bash
-# Create documentation
-cat > docs/VOXTRAL_INTEGRATION_GUIDE.md
+cd backend
+source venv/bin/activate
+pytest -v
 ```
 
-**Content to include:**
-- Current Voxtral capabilities
-- Missing features required for integration
-- Why placeholder exists (word-level timestamps needed)
-- Integration roadmap (when features available)
-- Expected performance vs WhisperX
+**Step 2: Analyze failing tests (110 tests)**
+- Review test failures (architecture changes, HybridRAG default)
+- Categorize: Quick fixes vs Architecture updates
+- Prioritize critical functionality tests
 
-**Step 3: Save research findings**
+**Step 3: Fix test failures**
+- Update tests for HybridRAG default mode
+- Update tests for new engine architecture
+- Update feature flag expectations
+- Verify baseline tests still pass (4/4)
+
+**Step 4: Test all three engine modes**
+- Production mode: `./start` (WhisperX 3.3.1)
+- Option A mode: `./start --new` (WhisperX 3.7.4)
+- Voxtral mode: `./start --voxtral` (should raise NotImplementedError)
+
+**Step 5: Transcription quality benchmarks**
+- Test same audio file with both Production and Option A
+- Compare transcription quality
+- Verify 6x speed improvement (large-v3-turbo)
+- Document results
+
+**Step 6: Create validation report**
 ```bash
-cat > docs/dev/active/VOXTRAL_RESEARCH_2025_01_24.md
+cat > docs/dev/active/OPTION_A_VALIDATION_RESULTS.md
 ```
 
-**Step 4: Create placeholder requirements**
+**Step 7: Commit fixes**
 ```bash
-cat > backend/requirements_voxtral.txt
-# Note: Placeholder only - Voxtral not yet integrated
-```
-
-**Step 5: Update README.md**
-- Add section explaining all three modes:
-  - Production (WhisperX 3.3.1)
-  - Option A (WhisperX 3.7.4)
-  - Voxtral (Placeholder)
-
-**Step 6: Commit documentation**
-```bash
-git add docs/ backend/requirements_voxtral.txt README.md
-git commit -m "docs: add Voxtral integration guide (Phase 6)"
+git add backend/tests/ docs/
+git commit -m "test: fix Phase 13 test failures (Phase 7)"
 ```
 
 ---
