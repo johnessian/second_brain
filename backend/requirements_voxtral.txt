@@ -1,0 +1,169 @@
+# ============================================================================
+# VOXTRAL REQUIREMENTS (PLACEHOLDER)
+# ============================================================================
+#
+# IMPORTANT: This is a PLACEHOLDER requirements file.
+# Voxtral integration is currently blocked due to missing features.
+#
+# STATUS: ❌ Cannot integrate Voxtral at this time
+# BLOCKER: Word-level timestamp support not available (only segment-level)
+# REQUIRED: Word-level timestamps are critical for segment editing features
+#
+# See docs/VOXTRAL_INTEGRATION_GUIDE.md for:
+# - Current Voxtral capabilities
+# - Missing features and blockers
+# - Integration roadmap
+# - Expected benefits when available
+#
+# See docs/dev/active/VOXTRAL_RESEARCH_2025_01_24.md for:
+# - Detailed research findings
+# - Performance benchmarks
+# - Feature comparison with WhisperX
+# - Timeline estimates
+#
+# WHEN TO USE THIS FILE:
+# - When Mistral AI releases word-level timestamp support
+# - Follow Phase 2 roadmap in VOXTRAL_INTEGRATION_GUIDE.md
+# - Update this file with actual Voxtral requirements
+# - Estimated implementation time: 1-2 weeks
+#
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Voxtral Model (PLACEHOLDER - Not Yet Available)
+# ----------------------------------------------------------------------------
+# mistral-ai-voxtral==X.Y.Z  # Replace with actual package when available
+# mistral-client>=X.Y.Z      # Mistral AI Python SDK
+
+# Expected dependencies based on research (subject to change):
+# - PyTorch 2.x (likely compatible with torch 2.8.0 used in Option A)
+# - CUDA 12.x support (similar to WhisperX requirements)
+# - NumPy 2.x (likely compatible with numpy 2.0.2)
+# - Transformers (Hugging Face library)
+
+# ----------------------------------------------------------------------------
+# Current Production Stack (For Reference)
+# ----------------------------------------------------------------------------
+# See backend/requirements.txt for Production (WhisperX 3.3.1) stack
+# See backend/requirements_option_a.txt for Option A (WhisperX 3.7.4) stack
+
+# WhisperX 3.3.1 (Production):
+# - whisperx==3.3.1
+# - torch==2.6.0
+# - pyannote.audio==3.3.2
+# - Total: 271 dependencies
+
+# WhisperX 3.7.4 (Option A):
+# - whisperx==3.7.4
+# - torch==2.8.0
+# - pyannote.audio==3.3.2
+# - Total: 271 dependencies
+
+# ----------------------------------------------------------------------------
+# Expected Voxtral Stack (When Available)
+# ----------------------------------------------------------------------------
+# Voxtral integration is expected to SIMPLIFY the stack by eliminating
+# the need for separate diarization and summarization dependencies:
+#
+# CURRENT STACK (WhisperX):
+# - Transcription: WhisperX 3.7.4
+# - Diarization: pyannote.audio 3.3.2
+# - Summarization: OpenAI API (GPT-3.5-turbo)
+# - Title Generation: OpenAI API
+#
+# FUTURE STACK (Voxtral):
+# - Transcription: Voxtral Small 24B or Mini 3B
+# - Diarization: Voxtral (built-in)
+# - Summarization: Voxtral (built-in) ← Eliminates OpenAI dependency
+# - Title Generation: Voxtral (built-in) ← Eliminates OpenAI dependency
+#
+# Expected benefits:
+# - Fewer dependencies (no pyannote.audio, no OpenAI)
+# - Lower costs (no OpenAI API calls, 50% cheaper Voxtral API)
+# - Better accuracy (outperforms Whisper large-v3)
+# - Faster processing (Voxtral-Mini 3B faster than Whisper Large V3)
+
+# ----------------------------------------------------------------------------
+# Monitoring Voxtral Releases
+# ----------------------------------------------------------------------------
+# Official Channels:
+# - Mistral AI Blog: https://mistral.ai/news/voxtral
+# - Mistral AI Docs: https://docs.mistral.ai/capabilities/audio/
+# - GitHub: Watch Mistral AI repositories for releases
+# - Community: Discord, Reddit, Twitter/X
+#
+# What to Watch For:
+# - ✅ Word-level timestamp support announcement
+# - ✅ API documentation for timestamp_granularities: ["word"]
+# - ✅ Python SDK update with word-level timestamp support
+# - ✅ Community confirmation of stable feature (not beta)
+#
+# When Word-Level Timestamps Available:
+# 1. Create GitHub issue: "Voxtral integration - word-level timestamps available"
+# 2. Follow Phase 2 roadmap in VOXTRAL_INTEGRATION_GUIDE.md
+# 3. Update this requirements file with actual dependencies
+# 4. Implement VoxtralEngine in backend/services/transcription/voxtral_engine.py
+# 5. Test integration (1-2 weeks estimated)
+
+# ----------------------------------------------------------------------------
+# Placeholder Requirements (DO NOT INSTALL)
+# ----------------------------------------------------------------------------
+# These are ESTIMATED requirements based on research.
+# DO NOT attempt to install until Voxtral officially supports word-level timestamps.
+#
+# When updating this file (after word-level timestamps available):
+# 1. Replace placeholders with actual package names and versions
+# 2. Test installation in clean virtual environment
+# 3. Run `pip freeze > requirements_voxtral_frozen.txt` to capture all dependencies
+# 4. Update VoxtralEngine implementation
+# 5. Run tests to verify integration
+
+# Expected core dependencies:
+# mistral-ai-voxtral  # Main Voxtral package (name TBD)
+# mistral-client      # Mistral AI Python SDK
+# torch>=2.8.0        # PyTorch (likely compatible with Option A stack)
+# torchaudio>=2.8.0   # Audio processing
+# numpy>=2.0.0        # Numerical operations
+# transformers>=4.0   # Hugging Face Transformers
+
+# Expected optional dependencies:
+# openai  # Keep for fallback if Voxtral summarization quality is insufficient
+
+# ----------------------------------------------------------------------------
+# Installation Instructions (WHEN AVAILABLE)
+# ----------------------------------------------------------------------------
+# 1. Create new virtual environment (recommended):
+#    cd backend
+#    python -m venv venv_voxtral
+#    source venv_voxtral/bin/activate
+#
+# 2. Install requirements:
+#    pip install -r requirements_voxtral.txt
+#
+# 3. Verify installation:
+#    python -c "import mistral_ai_voxtral; print(mistral_ai_voxtral.__version__)"
+#
+# 4. Test transcription:
+#    python scripts/test_voxtral_engine.py
+#
+# 5. Compare with WhisperX:
+#    python scripts/benchmark_engines.py --engines whisperx voxtral
+
+# ----------------------------------------------------------------------------
+# Development Notes
+# ----------------------------------------------------------------------------
+# - Voxtral released: July 15, 2025
+# - License: Apache 2.0 (fully open-source)
+# - Model variants: Small 24B (production), Mini 3B (edge/local)
+# - API cost: $0.001/min (50% cheaper than Whisper)
+# - Self-hosting: Supported (open-weights, can run locally)
+# - CUDA support: Required for GPU acceleration
+# - Context length: 32k tokens
+# - Audio length: Up to 30 minutes (transcription), 40 minutes (understanding)
+#
+# - Research date: 2025-01-24
+# - Next review: When Mistral AI announces word-level timestamp support
+
+# ============================================================================
+# END OF PLACEHOLDER FILE
+# ============================================================================
