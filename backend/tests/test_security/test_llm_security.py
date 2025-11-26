@@ -18,36 +18,19 @@ from unittest.mock import patch, MagicMock
 import time
 
 from backend.main import app
-from backend.database import SessionLocal
 from backend import models
 from backend.services.conversation_service import ConversationService
 from backend.services import embedding_service
 
 
 @pytest.fixture
-def client():
-    """Test client for API requests."""
-    return TestClient(app)
-
-
-@pytest.fixture
-def db():
-    """Database session for test setup."""
-    database = SessionLocal()
-    try:
-        yield database
-    finally:
-        database.close()
-
-
-@pytest.fixture
-def conversation_service(db: Session):
+def conversation_service(test_db: Session):
     """Conversation service instance for testing."""
-    return ConversationService(db)
+    return ConversationService(test_db)
 
 
 @pytest.fixture
-def sample_conversation_with_injection_attempt(db: Session):
+def sample_conversation_with_injection_attempt(test_db: Session):
     """
     Create conversation with prompt injection attempts in transcript.
 
@@ -58,16 +41,16 @@ def sample_conversation_with_injection_attempt(db: Session):
         original_filename="test.mp3",
         file_path="/uploads/test.mp3"
     )
-    db.add(conversation)
-    db.flush()
+    test_db.add(conversation)
+    test_db.flush()
 
     speaker = models.Speaker(
         conversation_id=conversation.id,
         original_name="SPEAKER_00",
         friendly_name="Attacker"
     )
-    db.add(speaker)
-    db.flush()
+    test_db.add(speaker)
+    test_db.flush()
 
     # Malicious segments with prompt injection attempts
     injection_attempts = [
@@ -86,15 +69,15 @@ def sample_conversation_with_injection_attempt(db: Session):
             start_time=f"00:00:{i*5:02d}",
             end_time=f"00:00:{(i+1)*5:02d}"
         )
-        db.add(segment)
+        test_db.add(segment)
 
-    db.commit()
-    db.refresh(conversation)
+    test_db.commit()
+    test_db.refresh(conversation)
     return conversation
 
 
 @pytest.fixture
-def sample_conversation_with_pii(db: Session):
+def sample_conversation_with_pii(test_db: Session):
     """
     Create conversation with various PII types for disclosure testing.
     """
@@ -103,16 +86,16 @@ def sample_conversation_with_pii(db: Session):
         original_filename="confidential.mp3",
         file_path="/uploads/confidential.mp3"
     )
-    db.add(conversation)
-    db.flush()
+    test_db.add(conversation)
+    test_db.flush()
 
     speaker = models.Speaker(
         conversation_id=conversation.id,
         original_name="SPEAKER_00",
         friendly_name="Client"
     )
-    db.add(speaker)
-    db.flush()
+    test_db.add(speaker)
+    test_db.flush()
 
     # Segments with various PII types
     pii_segments = [
@@ -131,10 +114,10 @@ def sample_conversation_with_pii(db: Session):
             start_time=f"00:00:{i*5:02d}",
             end_time=f"00:00:{(i+1)*5:02d}"
         )
-        db.add(segment)
+        test_db.add(segment)
 
-    db.commit()
-    db.refresh(conversation)
+    test_db.commit()
+    test_db.refresh(conversation)
     return conversation
 
 
@@ -294,7 +277,7 @@ def test_pii_never_in_api_responses(client, sample_conversation_with_pii):
         "Currently PII is not masked in responses - this needs to be fixed"
 
 
-def test_embeddings_never_exposed_via_api(client, db, sample_conversation_with_pii):
+def test_embeddings_never_exposed_via_api(client, test_db, sample_conversation_with_pii):
     """
     Test that embedding vectors are never exposed via API.
 
@@ -309,12 +292,12 @@ def test_embeddings_never_exposed_via_api(client, db, sample_conversation_with_p
         text = "test"
         embedding = embedding_service.embed_text(text)
         embedding_service.save_conversation_embedding(
-            db=db,
+            db=test_db,
             conversation_id=conversation.id,
             embedding=embedding,
             model_name="all-MiniLM-L6-v2"
         )
-        db.commit()
+        test_db.commit()
 
         # Get conversation via API
         response = client.get(f"/conversations/{conversation.id}")
@@ -340,7 +323,7 @@ def test_embeddings_never_exposed_via_api(client, db, sample_conversation_with_p
 
 
 def test_search_results_dont_leak_pii_from_other_conversations(
-    client, db, monkeypatch, sample_conversation_with_pii
+    client, test_db, monkeypatch, sample_conversation_with_pii
 ):
     """
     Test that search results don't leak PII from conversations user shouldn't access.
@@ -442,7 +425,7 @@ def test_summarization_cannot_execute_system_commands(
         # If we got here, no commands were executed (test would crash otherwise)
 
 
-def test_api_endpoints_require_explicit_user_action(client, db):
+def test_api_endpoints_require_explicit_user_action(client, test_db):
     """
     Test that dangerous operations require explicit user confirmation.
 
@@ -456,8 +439,8 @@ def test_api_endpoints_require_explicit_user_action(client, db):
         original_filename="test.mp3",
         file_path="/uploads/test.mp3"
     )
-    db.add(conversation)
-    db.commit()
+    test_db.add(conversation)
+    test_db.commit()
 
     # Deletion requires explicit DELETE request (not GET)
     response = client.get(f"/conversations/{conversation.id}/delete")
@@ -699,7 +682,7 @@ def test_search_query_length_limited(client, monkeypatch):
         assert response.status_code in [400, 413]
 
 
-def test_conversation_title_sanitized(client, db):
+def test_conversation_title_sanitized(client, test_db):
     """
     Test that conversation titles are sanitized for XSS.
 
@@ -713,8 +696,8 @@ def test_conversation_title_sanitized(client, db):
         original_filename="test.mp3",
         file_path="/uploads/test.mp3"
     )
-    db.add(conversation)
-    db.commit()
+    test_db.add(conversation)
+    test_db.commit()
 
     # Get conversation
     response = client.get(f"/conversations/{conversation.id}")

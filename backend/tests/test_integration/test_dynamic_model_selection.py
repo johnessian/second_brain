@@ -19,7 +19,6 @@ from fastapi.testclient import TestClient
 from backend.main import app
 from backend.config import Settings
 from backend import summarization
-from backend.database import SessionLocal
 from backend.models import Conversation, TranscriptSegment, Speaker
 
 
@@ -65,26 +64,7 @@ def create_complete_openai_mock(content: str, model: str, prompt_tokens: int, co
 
 
 @pytest.fixture
-def client():
-    """Provide a test client for API testing."""
-    return TestClient(app)
-
-
-@pytest.fixture
-def db_session():
-    """Provide a test database session."""
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        # Cleanup test data
-        db.query(Conversation).delete()
-        db.commit()
-        db.close()
-
-
-@pytest.fixture
-def sample_conversation(db_session):
+def sample_conversation(test_db):
     """Create a sample conversation with transcript for testing."""
     # Create conversation
     conversation = Conversation(
@@ -92,8 +72,8 @@ def sample_conversation(db_session):
         original_filename="test.mp3",
         file_path="/fake/path/test.mp3"
     )
-    db_session.add(conversation)
-    db_session.flush()
+    test_db.add(conversation)
+    test_db.flush()
 
     # Create speaker
     speaker = Speaker(
@@ -101,8 +81,8 @@ def sample_conversation(db_session):
         original_name="SPEAKER_00",
         friendly_name="Test Speaker"
     )
-    db_session.add(speaker)
-    db_session.flush()
+    test_db.add(speaker)
+    test_db.flush()
 
     # Create transcript segments
     segment = TranscriptSegment(
@@ -112,8 +92,8 @@ def sample_conversation(db_session):
         start_time="00:00:00",
         end_time="00:00:05"
     )
-    db_session.add(segment)
-    db_session.commit()
+    test_db.add(segment)
+    test_db.commit()
 
     return conversation
 
