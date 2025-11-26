@@ -92,6 +92,7 @@ def generate_summary(
         cost = calculate_cost(selected_model, input_tokens, output_tokens)
 
         # Record API usage metrics (Phase 8)
+        db = None
         try:
             db = SessionLocal()
             metrics_service = MetricsService(db)
@@ -107,9 +108,13 @@ def generate_summary(
                     "operation": "summary"
                 }
             )
-            db.close()
         except Exception as e:
+            if db:
+                db.rollback()
             logger.error(f"Failed to record API usage metrics: {e}")
+        finally:
+            if db:
+                db.close()
 
         logger.info(f"Summary generated successfully. Cost: ${cost:.6f}")
         return summary, cost
@@ -195,6 +200,7 @@ def generate_title(
         cost = calculate_cost(selected_model, input_tokens, output_tokens)
 
         # Record API usage metrics (Phase 8)
+        db = None
         try:
             db = SessionLocal()
             metrics_service = MetricsService(db)
@@ -210,9 +216,13 @@ def generate_title(
                     "operation": "title"
                 }
             )
-            db.close()
         except Exception as e:
+            if db:
+                db.rollback()
             logger.error(f"Failed to record API usage metrics: {e}")
+        finally:
+            if db:
+                db.close()
 
         logger.info(f"Title generated successfully: {title}. Cost: ${cost:.6f}")
         return title, cost

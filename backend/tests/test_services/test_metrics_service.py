@@ -8,7 +8,7 @@ TDD Status: RED - Tests written first, should fail until service is implemented
 """
 
 import pytest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from backend.services.metrics_service import MetricsService, calculate_cost, MODEL_PRICING
@@ -333,8 +333,8 @@ def test_get_metrics_with_time_range(metrics_service, db_session):
     # This will be implemented in the service
     # For now, ensure the method signature exists
 
-    since = datetime.utcnow() - timedelta(hours=1)
-    until = datetime.utcnow()
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    until = datetime.now(timezone.utc)
 
     summary = metrics_service.get_summary(since=since, until=until)
 

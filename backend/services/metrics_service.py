@@ -508,9 +508,9 @@ class MetricsService:
             >>> should_log_error("a1b2c3...", window_seconds=300)  # 1 minute later
             False  # Duplicate within 5-minute window
         """
-        from datetime import datetime, timedelta
+        from datetime import datetime, timedelta, timezone
 
-        cutoff_time = datetime.utcnow() - timedelta(seconds=window_seconds)
+        cutoff_time = datetime.now(timezone.utc) - timedelta(seconds=window_seconds)
 
         recent_error = self.db.query(ErrorLog).filter(
             ErrorLog.error_fingerprint == fingerprint,

@@ -7,7 +7,7 @@ broadcasting real-time updates via WebSocket.
 import asyncio
 import logging
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import ObjectDeletedError
 from sqlalchemy.exc import InvalidRequestError
@@ -190,7 +190,7 @@ class TranscriptionWorker:
                 return
 
             # Mark as started
-            item.started_at = datetime.utcnow()
+            item.started_at = datetime.now(timezone.utc)
             db.commit()
 
             # Stage 1: Download file (if URL or YouTube)
@@ -213,7 +213,7 @@ class TranscriptionWorker:
             item.status = 'completed'
             item.current_stage = 'Completed'
             item.progress_percent = 100
-            item.completed_at = datetime.utcnow()
+            item.completed_at = datetime.now(timezone.utc)
             item.conversation_id = conversation.id
             db.commit()
 
@@ -273,7 +273,7 @@ class TranscriptionWorker:
                     item.status = 'failed'
                     item.current_stage = 'Failed'
                     item.error_message = str(e)
-                    item.completed_at = datetime.utcnow()
+                    item.completed_at = datetime.now(timezone.utc)
                     db.commit()
 
                     await websocket_manager.broadcast_queue_update({

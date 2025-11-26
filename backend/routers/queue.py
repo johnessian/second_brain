@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from backend import schemas
-from backend.database import get_db
+from backend.dependencies import get_db
 from backend.models import TranscriptionQueue
 from backend.websocket_manager import websocket_manager
 from backend.services.queue_service import QueueService

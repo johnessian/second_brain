@@ -3,9 +3,13 @@ Application configuration from environment variables.
 
 Uses Pydantic Settings for type-safe configuration management.
 All environment variables are centralized here.
+
+Validation ensures:
+- Required fields are not empty or placeholder values
+- Application fails fast at startup if misconfigured
 """
 from pydantic_settings import BaseSettings
-from pydantic import ConfigDict
+from pydantic import ConfigDict, field_validator
 from typing import Optional
 from pathlib import Path
 
@@ -19,6 +23,56 @@ class Settings(BaseSettings):
     # API Keys
     HF_TOKEN: str
     OPENAI_API_KEY: str
+
+    @field_validator('DATABASE_URL')
+    @classmethod
+    def validate_database_url(cls, v: str) -> str:
+        """Validate DATABASE_URL is set and not a placeholder."""
+        if not v or not v.strip():
+            raise ValueError(
+                "DATABASE_URL must be set. "
+                "Example: sqlite:////path/to/transcriber-main.db"
+            )
+        if v.strip().lower() in ('your_database_url_here', 'changeme', ''):
+            raise ValueError(
+                "DATABASE_URL contains a placeholder value. "
+                "Please set a valid database URL in .env"
+            )
+        return v
+
+    @field_validator('HF_TOKEN')
+    @classmethod
+    def validate_hf_token(cls, v: str) -> str:
+        """Validate HF_TOKEN is set and not a placeholder."""
+        if not v or not v.strip():
+            raise ValueError(
+                "HF_TOKEN must be set for speaker diarization. "
+                "Get a token from https://huggingface.co/settings/tokens"
+            )
+        placeholders = ('your_hugging_face_token_here', 'your_hf_token', 'changeme', 'hf_xxx')
+        if v.strip().lower() in placeholders:
+            raise ValueError(
+                "HF_TOKEN contains a placeholder value. "
+                "Get a real token from https://huggingface.co/settings/tokens"
+            )
+        return v
+
+    @field_validator('OPENAI_API_KEY')
+    @classmethod
+    def validate_openai_key(cls, v: str) -> str:
+        """Validate OPENAI_API_KEY is set and not a placeholder."""
+        if not v or not v.strip():
+            raise ValueError(
+                "OPENAI_API_KEY must be set for summarization and title generation. "
+                "Get a key from https://platform.openai.com/api-keys"
+            )
+        placeholders = ('your_openai_api_key_here', 'your_api_key', 'changeme', 'sk-xxx')
+        if v.strip().lower() in placeholders:
+            raise ValueError(
+                "OPENAI_API_KEY contains a placeholder value. "
+                "Get a real key from https://platform.openai.com/api-keys"
+            )
+        return v
 
     # OpenAI Configuration
     SUMMARY_MODEL: str = "gpt-3.5-turbo"  # Default model for summaries

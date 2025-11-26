@@ -179,6 +179,7 @@ def embed_text(text: str) -> Optional[List[float]]:
         generation_time_ms = (time.time() - start_time) * 1000
 
         # Record metrics (Phase 8)
+        db = None
         try:
             db = SessionLocal()
             metrics_service = MetricsService(db)
@@ -192,9 +193,13 @@ def embed_text(text: str) -> Optional[List[float]]:
                     "model": "all-MiniLM-L6-v2"
                 }
             )
-            db.close()
         except Exception as e:
+            if db:
+                db.rollback()
             logger.error(f"Failed to record embedding metrics: {e}")
+        finally:
+            if db:
+                db.close()
 
         # Convert numpy array to Python list for JSON serialization
         return embedding.tolist()
@@ -236,6 +241,7 @@ def embed_batch(texts: List[str]) -> List[List[float]]:
         generation_time_ms = (time.time() - start_time) * 1000
 
         # Record metrics (Phase 8)
+        db = None
         try:
             db = SessionLocal()
             metrics_service = MetricsService(db)
@@ -250,9 +256,13 @@ def embed_batch(texts: List[str]) -> List[List[float]]:
                     "avg_time_per_text": generation_time_ms / len(texts) if texts else 0
                 }
             )
-            db.close()
         except Exception as e:
+            if db:
+                db.rollback()
             logger.error(f"Failed to record batch embedding metrics: {e}")
+        finally:
+            if db:
+                db.close()
 
         # Convert to list of lists
         return [emb.tolist() for emb in embeddings]

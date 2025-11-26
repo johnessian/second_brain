@@ -261,6 +261,7 @@ def search_by_text(
     search_latency_ms = (time.time() - start_time) * 1000
 
     # Record search metrics (Phase 8)
+    metrics_db = None
     try:
         metrics_db = SessionLocal()
         metrics_service = MetricsService(metrics_db)
@@ -276,9 +277,13 @@ def search_by_text(
                 "threshold": threshold
             }
         )
-        metrics_db.close()
     except Exception as e:
+        if metrics_db:
+            metrics_db.rollback()
         logger.error(f"Failed to record search metrics: {e}")
+    finally:
+        if metrics_db:
+            metrics_db.close()
 
     return results
 
