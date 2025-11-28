@@ -42,7 +42,9 @@ def load_models():
         if not hf_token:
             logger.warning("HF_TOKEN environment variable not set. Speaker diarization might fail if the model requires authentication.")
         try:
-            _diarize_model = whisperx.DiarizationPipeline(use_auth_token=hf_token, device=DEVICE)
+            # Lazy import: whisperx 3.7.4+ doesn't export DiarizationPipeline at package level
+            from whisperx.diarize import DiarizationPipeline
+            _diarize_model = DiarizationPipeline(use_auth_token=hf_token, device=DEVICE)
             logger.info("Diarization model loaded successfully.")
         except Exception as e:
             logger.error(f"Failed to load Diarization model: {e}", exc_info=True)
