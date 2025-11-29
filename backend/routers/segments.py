@@ -27,10 +27,30 @@ def reassign_segment(
     """
     Reassign a transcript segment to a different speaker.
 
-    Args:
-        conversation_id: The ID of the conversation
-        segment_id: The ID of the segment to reassign
-        reassign_data: Data containing the new speaker ID
+    Use this when the diarization incorrectly attributed a segment to the
+    wrong speaker. The segment's text and timestamps remain unchanged.
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+    - `segment_id`: The ID of the segment to reassign
+
+    **Request Body:**
+    ```json
+    {
+        "speaker_id": 3
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl -X POST http://localhost:8000/conversations/1/segments/10/reassign \\
+         -H "Content-Type: application/json" \\
+         -d '{"speaker_id": 3}'
+    ```
+
+    Status Codes:
+        200: Segment reassigned (returns updated conversation)
+        404: Segment or speaker not found
     """
     segment_service = SegmentService(db)
     conversation_service = ConversationService(db)
@@ -52,9 +72,21 @@ def delete_segment(
     """
     Delete a transcript segment from a conversation.
 
-    Args:
-        conversation_id: The ID of the conversation
-        segment_id: The ID of the segment to delete
+    Permanently removes the segment. Use this for cleaning up transcription
+    errors or removing irrelevant content (e.g., background noise segments).
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+    - `segment_id`: The ID of the segment to delete
+
+    **curl Example:**
+    ```bash
+    curl -X DELETE http://localhost:8000/conversations/1/segments/10
+    ```
+
+    Status Codes:
+        200: Segment deleted (returns updated conversation)
+        404: Segment not found
     """
     segment_service = SegmentService(db)
     conversation_service = ConversationService(db)

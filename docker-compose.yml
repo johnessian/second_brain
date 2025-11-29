@@ -1,0 +1,109 @@
+# Transcriber Application Docker Compose
+# Requires NVIDIA Container Toolkit for GPU support
+# https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
+
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: transcriber-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist database
+      - transcriber-data:/app/data
+      # Persist uploads
+      - transcriber-uploads:/app/uploads
+      # Persist HuggingFace model cache
+      - huggingface-cache:/root/.cache/huggingface
+      # Mount logs for debugging
+      - ./logs:/app/logs
+    environment:
+      - DATABASE_URL=sqlite:////app/data/transcriber.db
+      - UPLOAD_DIRECTORY=/app/uploads
+      - HF_TOKEN=${HF_TOKEN}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - SUMMARY_MODEL=${SUMMARY_MODEL:-gpt-3.5-turbo}
+      - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-large-v3-turbo}
+      - HYBRIDRAG_ENABLED=${HYBRIDRAG_ENABLED:-false}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - transcriber-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: transcriber-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - transcriber-network
+
+  # Optional: Queue worker as separate container
+  # Uncomment if you want to run the queue worker separately
+  # queue-worker:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: transcriber-queue-worker
+  #   restart: unless-stopped
+  #   command: ["python", "-m", "backend.queue_worker"]
+  #   volumes:
+  #     - transcriber-data:/app/data
+  #     - transcriber-uploads:/app/uploads
+  #     - huggingface-cache:/root/.cache/huggingface
+  #   environment:
+  #     - DATABASE_URL=sqlite:////app/data/transcriber.db
+  #     - UPLOAD_DIRECTORY=/app/uploads
+  #     - HF_TOKEN=${HF_TOKEN}
+  #     - OPENAI_API_KEY=${OPENAI_API_KEY}
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+  #   networks:
+  #     - transcriber-network
+  #   depends_on:
+  #     - backend
+
+volumes:
+  transcriber-data:
+    driver: local
+  transcriber-uploads:
+    driver: local
+  huggingface-cache:
+    driver: local
+
+networks:
+  transcriber-network:
+    driver: bridge

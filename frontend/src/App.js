@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import './App.css';
+import ErrorBoundary from './components/ErrorBoundary';
 import UploadForm from './components/UploadForm';
 import ConversationList from './components/ConversationList';
 import ConversationDetail from './components/ConversationDetail';
@@ -307,31 +308,37 @@ function App() {
   }
 
   return (
-    <div>
-      <nav style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid #eee' }}>
-        <button onClick={() => setPage('conversations')}>Conversations</button>
-        <button onClick={() => setPage('tags')}>Tags</button>
-      </nav>
-      <div className="App">
-        <header className="App-header">
-          <h1>Transcriber Application</h1>
-        </header>
-        <main>
-          <UploadForm onUploadSuccess={handleSuccessfulUpload} />
-          <hr style={{ margin: '2rem 0' }} />
+    <ErrorBoundary>
+      <div>
+        <nav style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid #eee' }}>
+          <button onClick={() => setPage('conversations')}>Conversations</button>
+          <button onClick={() => setPage('tags')}>Tags</button>
+        </nav>
+        <div className="App">
+          <header className="App-header">
+            <h1>Transcriber Application</h1>
+          </header>
+          <main>
+            <ErrorBoundary>
+              <UploadForm onUploadSuccess={handleSuccessfulUpload} />
+            </ErrorBoundary>
+            <hr style={{ margin: '2rem 0' }} />
 
-          {mainContent}
+            <ErrorBoundary>
+              {mainContent}
+            </ErrorBoundary>
 
-        </main>
+          </main>
+        </div>
+
+        {/* Queue Status Bar - Fixed at bottom */}
+        <QueueStatusBar
+          items={queueItems}
+          isConnected={isConnected}
+          onRefreshConversations={fetchConversations}
+        />
       </div>
-
-      {/* Queue Status Bar - Fixed at bottom */}
-      <QueueStatusBar
-        items={queueItems}
-        isConnected={isConnected}
-        onRefreshConversations={fetchConversations}
-      />
-    </div>
+    </ErrorBoundary>
   );
 }
 

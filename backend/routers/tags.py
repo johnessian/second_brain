@@ -23,14 +23,62 @@ conversation_tags_router = APIRouter(prefix="/conversations", tags=["tags"])
 # --- Tag CRUD ---
 @router.get("/", response_model=List[schemas.Tag])
 def get_tags(db: Session = Depends(get_db)):
-    """Return all tags with their data, including parent_id for tree construction."""
+    """
+    Get all tags with hierarchical structure information.
+
+    Returns a flat list of all tags with `parent_id` for client-side tree construction.
+    Special tags (Root, Uncategorized) are marked with `is_special: true`.
+
+    **Response Example:**
+    ```json
+    [
+        {"id": 1, "name": "Root", "parent_id": null, "is_special": true},
+        {"id": 2, "name": "Uncategorized", "parent_id": 1, "is_special": true},
+        {"id": 3, "name": "meetings", "parent_id": 1, "is_special": false}
+    ]
+    ```
+
+    **curl Example:**
+    ```bash
+    curl http://localhost:8000/tags/
+    ```
+
+    Status Codes:
+        200: Success
+    """
     tag_service = TagService(db)
     return tag_service.get_all()
 
 
 @router.post("/", response_model=schemas.Tag)
 def create_tag(tag: schemas.TagCreate, db: Session = Depends(get_db)):
-    """Create a new tag."""
+    """
+    Create a new tag.
+
+    Tag names must be alphanumeric with dashes and underscores only.
+    Duplicate names within the same parent are not allowed.
+
+    **Request Body:**
+    ```json
+    {
+        "name": "project-alpha",
+        "parent_id": 1
+    }
+    ```
+
+    Note: `parent_id` defaults to the Root tag if not specified.
+
+    **curl Example:**
+    ```bash
+    curl -X POST http://localhost:8000/tags/ \\
+         -H "Content-Type: application/json" \\
+         -d '{"name": "project-alpha"}'
+    ```
+
+    Status Codes:
+        200: Tag created
+        400: Invalid name format or tag already exists
+    """
     tag_service = TagService(db)
     new_tag = tag_service.create_tag(tag.name, tag.parent_id)
 
@@ -54,7 +102,26 @@ def update_tag(tag_id: int, tag: schemas.TagUpdate, db: Session = Depends(get_db
 
 @router.delete("/{tag_id}")
 def delete_tag(tag_id: int, db: Session = Depends(get_db)):
-    """Delete a tag if it has no children or conversations."""
+    """
+    Delete a tag.
+
+    A tag can only be deleted if it:
+    - Has no child tags
+    - Has no assigned conversations
+    - Is not a special tag (Root, Uncategorized)
+
+    **Path Parameters:**
+    - `tag_id`: The ID of the tag to delete
+
+    **curl Example:**
+    ```bash
+    curl -X DELETE http://localhost:8000/tags/5
+    ```
+
+    Status Codes:
+        200: Tag deleted
+        400: Cannot delete (has children, conversations, or is special)
+    """
     tag_service = TagService(db)
 
     if not tag_service.delete_tag(tag_id):
@@ -92,7 +159,31 @@ def get_conversations_by_tag(tag_id: int, db: Session = Depends(get_db)):
 # --- Tag Assignment Endpoints ---
 @conversation_tags_router.get("/{conversation_id}/tags", response_model=List[schemas.Tag])
 def get_conversation_tags(conversation_id: int, db: Session = Depends(get_db)):
-    """Get tags for a conversation (excluding Uncategorized)."""
+    """
+    Get tags assigned to a conversation.
+
+    Returns all user-assigned tags (excludes Uncategorized system tag).
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+
+    **Response Example:**
+    ```json
+    [
+        {"id": 3, "name": "meetings", "parent_id": 1, "is_special": false},
+        {"id": 5, "name": "project-x", "parent_id": 1, "is_special": false}
+    ]
+    ```
+
+    **curl Example:**
+    ```bash
+    curl http://localhost:8000/conversations/1/tags
+    ```
+
+    Status Codes:
+        200: Success
+        404: Conversation not found
+    """
     conversation_service = ConversationService(db)
     conversation = conversation_service.get_by_id(conversation_id)
 
@@ -104,7 +195,33 @@ def get_conversation_tags(conversation_id: int, db: Session = Depends(get_db)):
 
 @conversation_tags_router.post("/{conversation_id}/tags", response_model=schemas.TagAssignmentResponse)
 def assign_tags_to_conversation(conversation_id: int, req: schemas.TagAssignmentRequest, db: Session = Depends(get_db)):
-    """Assign tags to a conversation by name."""
+    """
+    Assign tags to a conversation by name.
+
+    Creates tags if they don't exist. Removes the Uncategorized tag when
+    any other tag is assigned.
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+
+    **Request Body:**
+    ```json
+    {
+        "tag_names": ["meetings", "project-alpha", "important"]
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl -X POST http://localhost:8000/conversations/1/tags \\
+         -H "Content-Type: application/json" \\
+         -d '{"tag_names": ["meetings", "project-alpha"]}'
+    ```
+
+    Status Codes:
+        200: Tags assigned
+        404: Conversation not found
+    """
     tag_service = TagService(db)
     tags = tag_service.assign_tags_to_conversation(conversation_id, req.tag_names)
 

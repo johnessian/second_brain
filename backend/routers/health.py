@@ -25,8 +25,31 @@ async def health_check():
     This endpoint always returns 200 OK if the application is alive.
     Use for Docker health checks or basic monitoring.
 
+    **Use Cases:**
+    - Docker HEALTHCHECK instruction
+    - Kubernetes liveness probe
+    - Load balancer health checks
+    - Basic uptime monitoring
+
+    **Response Example:**
+    ```json
+    {
+        "status": "healthy",
+        "version": "0.1.0",
+        "service": "transcriber-api"
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl http://localhost:8000/health
+    ```
+
     Returns:
         dict: Status and version information
+
+    Status Codes:
+        200: Application is running
     """
     return {
         "status": "healthy",
@@ -44,10 +67,53 @@ async def readiness_check(db: Session = Depends(get_db)):
     - Database connection
     - WhisperX model loading status
 
-    Returns HTTP 200 if ready, HTTP 503 if not ready.
+    **Use Cases:**
+    - Kubernetes readiness probe
+    - Load balancer health checks (traffic routing)
+    - Post-deployment verification
+    - Dependency health monitoring
+
+    **Response Example (Ready):**
+    ```json
+    {
+        "status": "ready",
+        "components": {
+            "database": {
+                "status": "healthy",
+                "message": "Database connection successful"
+            },
+            "transcription_models": {
+                "status": "healthy",
+                "message": "WhisperX models loaded"
+            }
+        }
+    }
+    ```
+
+    **Response Example (Not Ready):**
+    ```json
+    {
+        "status": "not_ready",
+        "components": {
+            "database": {
+                "status": "unhealthy",
+                "message": "Database connection failed: ..."
+            }
+        }
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl http://localhost:8000/health/ready
+    ```
 
     Returns:
         dict: Detailed status of each component
+
+    Status Codes:
+        200: Application is ready to serve traffic
+        503: Application is not ready (returned via status field, not HTTP code)
     """
     checks = {
         "status": "ready",

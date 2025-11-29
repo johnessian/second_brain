@@ -27,14 +27,84 @@ UPLOAD_DIRECTORY = settings.UPLOAD_DIRECTORY
 
 @router.get("/", response_model=list[schemas.Conversation])
 def get_conversations(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    """Retrieve a list of conversations."""
+    """
+    Retrieve a paginated list of conversations.
+
+    Returns conversations ordered by creation date (newest first) with
+    their associated speakers, segments, and tags.
+
+    **Query Parameters:**
+    - `skip`: Number of conversations to skip (default: 0)
+    - `limit`: Maximum number of conversations to return (default: 100)
+
+    **Response Example:**
+    ```json
+    [
+        {
+            "id": 1,
+            "title": "Team Meeting Discussion",
+            "summary": "Discussion about Q4 goals...",
+            "original_filename": "meeting.mp3",
+            "created_at": "2025-01-15T10:30:00",
+            "speakers": [...],
+            "transcript_segments": [...]
+        }
+    ]
+    ```
+
+    **curl Example:**
+    ```bash
+    curl "http://localhost:8000/conversations/?skip=0&limit=10"
+    ```
+
+    Status Codes:
+        200: Success
+    """
     service = ConversationService(db)
     return service.get_all(skip=skip, limit=limit)
 
 
 @router.get("/{conversation_id}", response_model=schemas.Conversation)
 def get_conversation_detail(conversation_id: int, db: Session = Depends(get_db)):
-    """Retrieve details for a specific conversation, including speakers and segments."""
+    """
+    Retrieve full details for a specific conversation.
+
+    Returns the conversation with all associated data including:
+    - Speakers with their original and friendly names
+    - All transcript segments with timestamps and text
+    - Assigned tags
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation to retrieve
+
+    **Response Example:**
+    ```json
+    {
+        "id": 1,
+        "title": "Team Meeting Discussion",
+        "summary": "Discussion about Q4 goals...",
+        "original_filename": "meeting.mp3",
+        "file_path": "/uploads/meeting.mp3",
+        "created_at": "2025-01-15T10:30:00",
+        "speakers": [
+            {"id": 1, "original_name": "SPEAKER_00", "friendly_name": "John"}
+        ],
+        "transcript_segments": [
+            {"id": 1, "text": "Hello everyone", "start_time": 0.0, "end_time": 2.5}
+        ],
+        "tags": [{"id": 1, "name": "meetings"}]
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl http://localhost:8000/conversations/1
+    ```
+
+    Status Codes:
+        200: Success
+        404: Conversation not found
+    """
     service = ConversationService(db)
     conversation = service.get_by_id(conversation_id)
     if conversation is None:
@@ -400,10 +470,37 @@ def delete_conversation(
     db: Session = Depends(get_db)
 ):
     """
-    Delete a conversation and its associated data (speakers, transcript segments, and audio file).
+    Delete a conversation and all associated data.
 
-    Args:
-        conversation_id: The ID of the conversation to delete
+    This permanently removes:
+    - The conversation record
+    - All speakers in the conversation
+    - All transcript segments
+    - The uploaded audio file from disk
+    - Any assigned tags (tag itself remains, just the association)
+    - Embeddings (if HybridRAG mode is enabled)
+
+    **Warning:** This action cannot be undone.
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation to delete
+
+    **Response Example:**
+    ```json
+    {
+        "success": true,
+        "message": "Conversation 1 deleted successfully"
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl -X DELETE http://localhost:8000/conversations/1
+    ```
+
+    Status Codes:
+        200: Successfully deleted
+        404: Conversation not found
     """
     conversation_service = ConversationService(db)
 

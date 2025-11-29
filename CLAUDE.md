@@ -8,6 +8,46 @@ A local self-hosted transcription application that processes audio/video files u
 
 **Architecture:** FastAPI backend + React frontend with SQLite database
 
+**Current Version:** Phase 13 Complete (Technical Debt Sprint)
+
+---
+
+## Recent Changes (Phase 13 - Technical Debt Sprint)
+
+Phase 13 was a 6-week technical debt sprint completed in November 2025:
+
+### Week 1-2: Critical Fixes & AI Model Modernization
+- Security-critical dependency updates (cryptography, certifi, idna)
+- Pyannote upgraded to 3.4.0 (eliminates deprecation warnings)
+- WhisperX upgraded to 3.7.4 with large-v3-turbo model (6x faster)
+- Fixed deprecated `datetime.utcnow()` calls
+- Database session management improvements
+
+### Week 3: Configuration Modernization
+- All `os.getenv()` calls migrated to centralized `config.py`
+- Type-safe configuration with Pydantic Settings validation
+- Proper logging configuration with request ID tracing
+
+### Week 4: Architecture Modernization
+- **Repository Pattern** implemented for all data access
+- **Event Bus** system for domain events (conversation.created, speaker.merged, etc.)
+- Dependency injection throughout service layer
+- Clean separation: Routers → Services → Repositories → ORM
+
+### Week 5: Testing Hardening
+- 159 total tests (94.3% pass rate)
+- Error path tests for OpenAI, WhisperX, and database failures
+- OWASP Top 10 security tests
+- Performance benchmarks with pytest-benchmark
+- Concurrency tests
+
+### Week 6: Documentation & Docker
+- Comprehensive endpoint documentation with curl examples
+- Architecture Decision Records (ADRs) in `docs/adr/`
+- Docker configuration (Dockerfile, docker-compose.yml)
+- Deployment guide in `docs/DEPLOYMENT.md`
+- CI/CD pipeline in `.github/workflows/ci.yml`
+
 ---
 
 ## ⚠️ CRITICAL DEVELOPMENT PROTOCOL
@@ -122,12 +162,23 @@ npm build
 - **models.py** - SQLAlchemy ORM models (Conversation, Speaker, TranscriptSegment, Tag)
 - **schemas.py** - Pydantic schemas for request/response validation
 
+**Repository Layer** (data access - Phase 13):
+- **repositories/base.py** - Generic BaseRepository with CRUD operations
+- **repositories/conversation_repository.py** - Conversation data access
+- **repositories/speaker_repository.py** - Speaker data access
+- **repositories/segment_repository.py** - Segment data access
+- **repositories/tag_repository.py** - Tag and tag assignment data access
+
 **Service Layer** (business logic):
 - **services/conversation_service.py** - Conversation CRUD, transcription processing, title/summary generation
 - **services/speaker_service.py** - Speaker rename, merge, delete operations
 - **services/segment_service.py** - Segment reassignment and deletion
 - **services/tag_service.py** - Tag hierarchy management and conversation-tag assignments
 - **services/file_service.py** - File upload, download, and cleanup operations
+
+**Event System** (Phase 13):
+- **events.py** - Domain event bus with publish/subscribe pattern
+- Events: conversation.created, transcription_complete, speaker.merged, tag.assigned, etc.
 
 **Router Layer** (API endpoints):
 - **routers/health.py** - Health check endpoints (liveness, readiness probes)
@@ -146,11 +197,14 @@ npm build
 - **prompts.py** - Prompt templates for LLM summarization
 - **google_drive.py** - Google Drive API integration (optional)
 
-**Testing** (149 tests, 82%+ coverage):
+**Testing** (159 tests, 75%+ coverage):
 - **tests/conftest.py** - Shared test fixtures and database setup
 - **tests/test_baseline.py** - 4 baseline integration tests
-- **tests/test_services/** - 98 service unit tests (one file per service)
-- **tests/test_integration/** - 47 integration tests (workflows, speaker ops, tag ops, error handling, export ops, health checks)
+- **tests/test_services/** - Service unit tests (one file per service)
+- **tests/test_integration/** - Integration tests (workflows, speaker ops, tag ops, error handling, export ops, health checks)
+- **tests/test_error_paths/** - Error handling tests (OpenAI, WhisperX, database) - Phase 13
+- **tests/test_security/** - OWASP Top 10 security tests - Phase 13
+- **tests/test_performance/** - Benchmarks and concurrency tests - Phase 13
 
 **Development Tools:**
 - **run_tests.sh** - CI/CD test runner with 75% coverage enforcement
@@ -187,6 +241,18 @@ Required in `backend/.env`:
 - `OPENAI_API_KEY` - For summarization and title generation
 - `SUMMARY_MODEL` - Model to use (default: gpt-3.5-turbo)
 - `MAX_SUMMARY_TOKENS` - Token limit for summaries
+- `WHISPER_MODEL_SIZE` - Whisper model (default: large-v3-turbo)
+- `HYBRIDRAG_ENABLED` - Enable semantic search (default: false)
+
+### Current Model Versions (Phase 13)
+
+```
+WhisperX: 3.7.4
+Whisper Model: large-v3-turbo (6x faster than large-v2)
+Pyannote Audio: 3.4.0
+PyTorch: 2.8.0+cu128
+Python: 3.12.3
+```
 
 ### Dependency Version Policy
 
@@ -398,3 +464,47 @@ python backend/scripts/verify_database.py
 - **File Storage:** Uploaded audio files stored in `backend/uploads/` directory.
 - **Tag Constraints:** Cannot delete tags with children or assigned conversations. Cannot modify special tags (Root, Uncategorized).
 - This repository is not published to Github. This repo is only hosted locally, on my computer. Do not try to push changes to an `origin`.
+
+---
+
+## Docker Deployment
+
+Docker support was added in Phase 13 Week 6:
+
+```bash
+# Quick start with Docker
+cp .env.docker.example .env
+# Edit .env with your API keys
+
+docker-compose build
+docker-compose up -d
+
+# Access at http://localhost:3000
+```
+
+See `docs/DEPLOYMENT.md` for full deployment guide.
+
+---
+
+## Architecture Decision Records
+
+Key architectural decisions are documented in `docs/adr/`:
+
+1. **ADR-001**: SQLite as primary database (simplicity for self-hosted)
+2. **ADR-002**: WhisperX for transcription (local GPU processing)
+3. **ADR-003**: Sentence Transformers for embeddings (local execution)
+4. **ADR-004**: Repository Pattern architecture (clean separation)
+5. **ADR-005**: In-memory queue vs Celery (simplicity for single-user)
+
+---
+
+## Development Phases
+
+| Phase | Status | Description |
+|-------|--------|-------------|
+| 0-8 | ✅ Complete | Core features, HybridRAG, metrics |
+| 12 | ✅ Complete | Additional features |
+| 13 | ✅ Complete | Technical Debt Sprint |
+| 14 | 📋 Planned | Model Benchmarking & Evaluation |
+| 9 | 📋 Planned | Advanced Error Handling |
+| 10-11, 15-17 | 📋 Planned | Future phases |

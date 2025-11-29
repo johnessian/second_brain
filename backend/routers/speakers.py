@@ -23,7 +23,35 @@ def rename_speaker(
     speaker_rename: schemas.SpeakerRenameRequest,
     db: Session = Depends(get_db)
 ):
-    """Rename a speaker's friendly name in a conversation."""
+    """
+    Rename a speaker's friendly name in a conversation.
+
+    Updates the `friendly_name` for a speaker identified by their `original_name`.
+    The original_name (e.g., "SPEAKER_00") is assigned by the diarization system
+    and cannot be changed. The friendly_name is user-editable.
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+
+    **Request Body:**
+    ```json
+    {
+        "original_name": "SPEAKER_00",
+        "friendly_name": "John Smith"
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl -X PUT http://localhost:8000/conversations/1/speakers \\
+         -H "Content-Type: application/json" \\
+         -d '{"original_name": "SPEAKER_00", "friendly_name": "John Smith"}'
+    ```
+
+    Status Codes:
+        200: Speaker renamed successfully (returns full conversation)
+        404: Speaker not found in conversation
+    """
     speaker_service = SpeakerService(db)
     conversation_service = ConversationService(db)
 
@@ -49,7 +77,28 @@ def delete_speaker(
     speaker_id: int,
     db: Session = Depends(get_db)
 ):
-    """Delete a speaker and their segments from a conversation."""
+    """
+    Delete a speaker and all their transcript segments.
+
+    **Warning:** This permanently removes:
+    - The speaker record
+    - All transcript segments attributed to this speaker
+
+    Use merge instead if you want to preserve the segments.
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+    - `speaker_id`: The ID of the speaker to delete
+
+    **curl Example:**
+    ```bash
+    curl -X DELETE http://localhost:8000/conversations/1/speakers/5
+    ```
+
+    Status Codes:
+        200: Speaker deleted (returns updated conversation)
+        404: Speaker not found in conversation
+    """
     speaker_service = SpeakerService(db)
     conversation_service = ConversationService(db)
 
@@ -67,7 +116,35 @@ def merge_speakers(
     target_speaker_data: schemas.SpeakerMergeRequest,
     db: Session = Depends(get_db)
 ):
-    """Merge one speaker into another, reassigning all segments."""
+    """
+    Merge one speaker into another, reassigning all segments.
+
+    Moves all transcript segments from the source speaker to the target speaker,
+    then deletes the source speaker. Use this when the diarization incorrectly
+    identified one person as two speakers.
+
+    **Path Parameters:**
+    - `conversation_id`: The ID of the conversation
+    - `source_speaker_id`: The speaker to merge (will be deleted)
+
+    **Request Body:**
+    ```json
+    {
+        "target_speaker_id": 3
+    }
+    ```
+
+    **curl Example:**
+    ```bash
+    curl -X POST http://localhost:8000/conversations/1/speakers/5/merge \\
+         -H "Content-Type: application/json" \\
+         -d '{"target_speaker_id": 3}'
+    ```
+
+    Status Codes:
+        200: Speakers merged (returns updated conversation)
+        404: One or both speakers not found
+    """
     speaker_service = SpeakerService(db)
     conversation_service = ConversationService(db)
 
