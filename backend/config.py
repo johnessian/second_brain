@@ -10,7 +10,7 @@ Validation ensures:
 """
 from pydantic_settings import BaseSettings
 from pydantic import ConfigDict, field_validator
-from typing import Optional
+from typing import ClassVar, Optional, Tuple
 from pathlib import Path
 
 
@@ -73,6 +73,21 @@ class Settings(BaseSettings):
                 "Get a real key from https://platform.openai.com/api-keys"
             )
         return v
+
+    # Valid transcription engine options (ClassVar - not an env var)
+    VALID_TRANSCRIPTION_ENGINES: ClassVar[Tuple[str, ...]] = ('whisperx', 'whisperx_3.7', 'voxtral')
+
+    @field_validator('TRANSCRIPTION_ENGINE')
+    @classmethod
+    def validate_transcription_engine(cls, v: str) -> str:
+        """Validate TRANSCRIPTION_ENGINE is a valid option."""
+        valid_engines = ('whisperx', 'whisperx_3.7', 'voxtral')
+        if v.lower() not in valid_engines:
+            raise ValueError(
+                f"TRANSCRIPTION_ENGINE must be one of: {', '.join(valid_engines)}. "
+                f"Got: '{v}'"
+            )
+        return v.lower()
 
     # OpenAI Configuration
     SUMMARY_MODEL: str = "gpt-3.5-turbo"  # Default model for summaries
