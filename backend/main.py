@@ -16,6 +16,7 @@ load_dotenv()
 from backend import models, database
 from backend.config import settings
 from backend import transcription
+from backend.logging_config import setup_logging
 from backend.routers import conversations, speakers, segments, tags, health, queue, search, metrics
 from backend.middleware import (
     validation_exception_handler,  # Keep from old error_handler.py
@@ -24,12 +25,20 @@ from backend.middleware import (
     SecurityHeadersMiddleware,
 )
 from backend.middleware.metrics_middleware import MetricsMiddleware
+from backend.middleware.request_id_middleware import RequestIdMiddleware
 from backend.middleware.exception_handlers import (
     http_exception_handler,
     unhandled_exception_handler,
 )
 
-logging.basicConfig(level=logging.INFO)
+# Setup structured logging (Phase 13 Week 3)
+setup_logging(
+    log_level=settings.LOG_LEVEL,
+    log_file=settings.LOG_FILE,
+    json_format=settings.LOG_JSON_FORMAT,
+    max_bytes=settings.LOG_MAX_BYTES,
+    backup_count=settings.LOG_BACKUP_COUNT
+)
 logger = logging.getLogger(__name__)
 
 # Create database tables
@@ -56,6 +65,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Request ID Middleware - Generates unique ID for request tracing (Phase 13 Week 3)
+# IMPORTANT: Add early so request ID is available for logging in other middlewares
+app.add_middleware(RequestIdMiddleware)
 
 # Security Headers Middleware - Adds security headers to all responses
 # IMPORTANT: Add this BEFORE other middlewares so headers are added to all responses

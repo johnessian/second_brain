@@ -11,12 +11,12 @@ import logging
 import aiohttp
 import uuid
 import yt_dlp
-import os
 
 from backend.models import Conversation, Speaker, TranscriptSegment
 from backend import transcription, summarization
 from backend.services.speaker_service import SpeakerService
 from backend.services import embedding_service
+from backend.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +152,7 @@ class ConversationService:
         logger.info(f"Saved {len(result['segments'])} segments for conversation {conversation.id}")
 
         # Auto-embed in HybridRAG mode (Phase 6)
-        if os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes"):
+        if settings.HYBRIDRAG_ENABLED:
             try:
                 self._generate_embeddings(conversation)
                 logger.info(f"Generated embeddings for conversation {conversation.id}")

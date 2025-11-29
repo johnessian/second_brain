@@ -1,9 +1,10 @@
 import whisperx
 import torch
 import logging
-import os
 from pathlib import Path
 from typing import Optional, Dict, Any
+
+from backend.config import settings
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -26,23 +27,22 @@ def log_model_versions():
     logger.info("MODEL VERSIONS")
     logger.info(separator)
     logger.info(f"WhisperX: {_get_package_version('whisperx')}")
-    logger.info(f"Whisper Model: {os.getenv('WHISPER_MODEL_SIZE', 'base')}")
+    logger.info(f"Whisper Model: {settings.WHISPER_MODEL_SIZE}")
     logger.info(f"Pyannote Audio: {_get_package_version('pyannote.audio')}")
     logger.info(f"PyTorch: {torch.__version__}")
     logger.info(f"Device: {'cuda' if torch.cuda.is_available() else 'cpu'}")
     if torch.cuda.is_available():
         logger.info(f"CUDA Version: {torch.version.cuda}")
         logger.info(f"GPU: {torch.cuda.get_device_name(0)}")
-    logger.info(f"Compute Type: {os.getenv('COMPUTE_TYPE', 'int8')}")
+    logger.info(f"Compute Type: {settings.COMPUTE_TYPE}")
     logger.info(separator)
 
-# --- Configuration ---
-# TODO: Make these configurable, potentially via environment variables or a config file
-WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base") # e.g., "tiny", "base", "small", "medium", "large-v2"
-COMPUTE_TYPE = os.getenv("COMPUTE_TYPE", "int8") # e.g., "float16", "int8"
+# --- Configuration (from centralized config.py) ---
+WHISPER_MODEL_SIZE = settings.WHISPER_MODEL_SIZE  # e.g., "tiny", "base", "small", "medium", "large-v2"
+COMPUTE_TYPE = settings.COMPUTE_TYPE  # e.g., "float16", "int8"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-BATCH_SIZE = int(os.getenv("WHISPER_BATCH_SIZE", "16")) # Reduce if OOM errors
-HF_TOKEN = os.getenv("HF_TOKEN") # Optional: For gated models like Pyannote speaker diarization
+BATCH_SIZE = settings.WHISPER_BATCH_SIZE  # Reduce if OOM errors
+HF_TOKEN = settings.HF_TOKEN  # Required for Pyannote speaker diarization
 
 # --- Model Loading (Consider lazy loading or loading at app startup) ---
 _whisper_model = None
@@ -67,15 +67,12 @@ def load_models():
             _whisper_model = None # Ensure it's marked as not loaded
             return False
 
-    if _diarize_model is None and HF_TOKEN: # Only load diarization if token provided
+    if _diarize_model is None and HF_TOKEN:  # Only load diarization if token provided
         logger.info("Loading Diarization model...")
-        hf_token = os.getenv("HF_TOKEN")
-        if not hf_token:
-            logger.warning("HF_TOKEN environment variable not set. Speaker diarization might fail if the model requires authentication.")
         try:
             # Lazy import: whisperx 3.7.4+ doesn't export DiarizationPipeline at package level
             from whisperx.diarize import DiarizationPipeline
-            _diarize_model = DiarizationPipeline(use_auth_token=hf_token, device=DEVICE)
+            _diarize_model = DiarizationPipeline(use_auth_token=HF_TOKEN, device=DEVICE)
             logger.info("Diarization model loaded successfully.")
         except Exception as e:
             logger.error(f"Failed to load Diarization model: {e}", exc_info=True)

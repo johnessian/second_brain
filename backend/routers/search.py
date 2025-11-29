@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import Literal, List
 import logging
-import os
 
 from backend import schemas, models
 from backend.dependencies import get_db
@@ -27,12 +26,9 @@ def check_hybridrag_enabled():
     Dependency to check if HybridRAG mode is enabled.
 
     Raises HTTPException if not enabled (feature flag gating).
-    Checks environment variable directly to support testing with monkeypatch.
+    Uses centralized config for type-safe boolean check.
     """
-    # Check environment variable directly (allows testing with monkeypatch)
-    enabled = os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes")
-
-    if not enabled:
+    if not settings.HYBRIDRAG_ENABLED:
         raise HTTPException(
             status_code=404,
             detail="Search endpoint not available. Enable HybridRAG mode to use this feature."

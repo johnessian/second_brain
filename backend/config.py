@@ -112,6 +112,12 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     UPLOAD_DIRECTORY: Path = Path(__file__).parent / "uploads"
 
+    # Logging Configuration (Phase 13 Week 3)
+    LOG_FILE: Optional[str] = None  # Path to log file (None = no file logging)
+    LOG_JSON_FORMAT: bool = False  # Use JSON format for file logging
+    LOG_MAX_BYTES: int = 10 * 1024 * 1024  # 10MB max log file size
+    LOG_BACKUP_COUNT: int = 10  # Number of backup log files to keep
+
     # Feature Flags
     HYBRIDRAG_ENABLED: bool = True  # Default to HybridRAG (production-tested)
 
@@ -129,6 +135,15 @@ class Settings(BaseSettings):
 
     # Security Settings (Phase 7)
     ENABLE_HSTS: bool = False  # Enable HTTP Strict Transport Security (only with HTTPS in production)
+
+    # Queue Worker Configuration (Phase 13 Week 3)
+    QUEUE_POLL_INTERVAL: int = 2  # Seconds between checking for new queue items
+    WORKER_PAUSE_CHECK_INTERVAL: int = 1  # Seconds between pause state checks
+    WORKER_CRASH_RECOVERY_DELAY: int = 5  # Seconds to wait before restarting after crash
+    QUEUE_ITEM_AUTO_REMOVE_DELAY: int = 5  # Seconds before removing completed queue item
+
+    # Rate Limiting Configuration (Phase 13 Week 3)
+    RATE_LIMIT_CLEANUP_MAX_AGE: int = 3600  # Max age in seconds for rate limit history entries
 
     model_config = ConfigDict(
         env_file=".env",

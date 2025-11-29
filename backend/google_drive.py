@@ -12,14 +12,16 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload, MediaInMemoryUpload
 from googleapiclient.errors import HttpError
 
+from backend.config import settings
+
 logger = logging.getLogger(__name__)
 
 # If modifying these scopes, delete the token file.
 SCOPES = ['https://www.googleapis.com/auth/drive.file']
 
-# Get paths from environment or use defaults
-CREDENTIALS_PATH = os.getenv('GOOGLE_DRIVE_CREDENTIALS_PATH', './google_credentials.json')
-TOKEN_PATH = os.getenv('GOOGLE_DRIVE_TOKEN_PATH', './google_token.json')
+# Get paths from centralized config
+CREDENTIALS_PATH = settings.GOOGLE_DRIVE_CREDENTIALS_PATH
+TOKEN_PATH = settings.GOOGLE_DRIVE_TOKEN_PATH
 
 
 def get_credentials():

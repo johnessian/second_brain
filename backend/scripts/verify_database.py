@@ -7,18 +7,22 @@ Use this BEFORE making any assumptions about the database!
 
 Usage:
     python scripts/verify_database.py
+
+    Or from project root:
+    PYTHONPATH=/path/to/project python backend/scripts/verify_database.py
 """
 
 import os
 import sys
 from pathlib import Path
 
-# Add backend to path
-backend_dir = Path(__file__).parent.parent
-sys.path.insert(0, str(backend_dir))
+# Add project root to path for imports
+project_root = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(project_root))
 
-from dotenv import load_dotenv
 import sqlite3
+
+from backend.config import settings
 
 
 def parse_sqlite_url(database_url: str) -> str:
@@ -37,18 +41,8 @@ def parse_sqlite_url(database_url: str) -> str:
 
 
 def get_database_path() -> str:
-    """Get database path from .env configuration."""
-    # Load .env from backend directory
-    env_path = backend_dir / ".env"
-
-    if not env_path.exists():
-        raise FileNotFoundError(f".env file not found at: {env_path}")
-
-    load_dotenv(env_path)
-
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        raise ValueError("DATABASE_URL not found in .env file")
+    """Get database path from centralized configuration."""
+    database_url = settings.DATABASE_URL
 
     # Parse SQLite URL
     db_path = parse_sqlite_url(database_url)

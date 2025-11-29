@@ -11,6 +11,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+from unittest.mock import patch
 
 from backend.main import app
 from backend.database import SessionLocal
@@ -151,22 +152,25 @@ def sample_conversations_with_embeddings(db: Session):
 # Feature Flag Gating Tests
 # ============================================================================
 
-def test_search_endpoint_unavailable_in_legacy_mode(client, monkeypatch):
+def test_search_endpoint_unavailable_in_legacy_mode():
     """
     Test that /search endpoint returns 404 or appropriate error in legacy mode.
 
     When HYBRIDRAG_ENABLED=false, the search endpoint should not be available.
     This ensures backward compatibility and feature gating.
     """
-    # Ensure we're in legacy mode
-    monkeypatch.delenv("HYBRIDRAG_ENABLED", raising=False)
+    # Patch settings to simulate legacy mode (HYBRIDRAG_ENABLED=False)
+    with patch('backend.routers.search.settings') as mock_settings:
+        mock_settings.HYBRIDRAG_ENABLED = False
 
-    # Attempt to search
-    response = client.get("/search?q=test")
+        client = TestClient(app)
 
-    # Should return 404 (not found) or 403 (forbidden) in legacy mode
-    assert response.status_code in [404, 403], \
-        f"Search endpoint should not be available in legacy mode, got {response.status_code}"
+        # Attempt to search
+        response = client.get("/search?q=test")
+
+        # Should return 404 (not found) or 403 (forbidden) in legacy mode
+        assert response.status_code in [404, 403], \
+            f"Search endpoint should not be available in legacy mode, got {response.status_code}"
 
 
 def test_search_endpoint_available_in_hybridrag_mode(client, monkeypatch, sample_conversations_with_embeddings):

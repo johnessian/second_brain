@@ -124,7 +124,7 @@ def test_embeddings_generated_after_transcription_in_hybridrag_mode(
 
 
 def test_no_embeddings_generated_in_legacy_mode(
-    db, conversation_service, sample_transcription_result, monkeypatch
+    db, sample_transcription_result
 ):
     """
     Test that embeddings are NOT generated in legacy mode.
@@ -132,9 +132,6 @@ def test_no_embeddings_generated_in_legacy_mode(
     When HYBRIDRAG_ENABLED=false (default), embeddings should not be created
     automatically to maintain backward compatibility.
     """
-    # Ensure legacy mode
-    monkeypatch.delenv("HYBRIDRAG_ENABLED", raising=False)
-
     # Create conversation
     conversation = models.Conversation(
         title="Test Conversation",
@@ -145,11 +142,17 @@ def test_no_embeddings_generated_in_legacy_mode(
     db.commit()
     db.refresh(conversation)
 
-    # Mock transcription
-    with patch('backend.transcription.transcribe_audio', return_value=sample_transcription_result):
-        with patch('backend.transcription._whisper_model', MagicMock()):
-            success = conversation_service.process_transcription(conversation)
-            assert success, "Transcription should succeed"
+    # Patch settings to simulate legacy mode (HYBRIDRAG_ENABLED=False)
+    with patch('backend.services.conversation_service.settings') as mock_settings:
+        mock_settings.HYBRIDRAG_ENABLED = False
+        # Create a fresh service with mocked settings
+        conversation_service = ConversationService(db)
+
+        # Mock transcription
+        with patch('backend.transcription.transcribe_audio', return_value=sample_transcription_result):
+            with patch('backend.transcription._whisper_model', MagicMock()):
+                success = conversation_service.process_transcription(conversation)
+                assert success, "Transcription should succeed"
 
     # Verify NO conversation embedding was created
     conv_embedding = db.query(models.ConversationEmbedding).filter(
@@ -278,24 +281,25 @@ def test_re_embedding_endpoint_exists_in_hybridrag_mode(monkeypatch):
         f"Re-embedding endpoint should be available in HybridRAG mode, got {response.status_code}"
 
 
-def test_re_embedding_endpoint_unavailable_in_legacy_mode(monkeypatch):
+def test_re_embedding_endpoint_unavailable_in_legacy_mode():
     """
     Test that re-embedding endpoint returns 404 in legacy mode.
     """
     from fastapi.testclient import TestClient
     from backend.main import app
 
-    # Ensure legacy mode
-    monkeypatch.delenv("HYBRIDRAG_ENABLED", raising=False)
+    # Patch settings to simulate legacy mode (HYBRIDRAG_ENABLED=False)
+    with patch('backend.routers.conversations.settings') as mock_settings:
+        mock_settings.HYBRIDRAG_ENABLED = False
 
-    client = TestClient(app)
+        client = TestClient(app)
 
-    # Attempt to re-embed
-    response = client.post("/conversations/1/embed")
+        # Attempt to re-embed
+        response = client.post("/conversations/1/embed")
 
-    # Should return 404 (not found) in legacy mode
-    assert response.status_code == 404, \
-        f"Re-embedding endpoint should not be available in legacy mode, got {response.status_code}"
+        # Should return 404 (not found) in legacy mode
+        assert response.status_code == 404, \
+            f"Re-embedding endpoint should not be available in legacy mode, got {response.status_code}"
 
 
 def test_re_embedding_creates_new_embeddings(db, monkeypatch):

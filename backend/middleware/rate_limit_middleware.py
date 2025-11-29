@@ -18,6 +18,8 @@ from fastapi import Request, HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
+from backend.config import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -200,7 +202,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
 
 # Cleanup function to prevent memory leaks
-def cleanup_old_entries(middleware: RateLimitMiddleware, max_age_seconds: int = 3600):
+def cleanup_old_entries(middleware: RateLimitMiddleware, max_age_seconds: int | None = None):
     """
     Remove old entries from rate limit history to prevent memory leaks.
 
@@ -208,8 +210,11 @@ def cleanup_old_entries(middleware: RateLimitMiddleware, max_age_seconds: int = 
 
     Args:
         middleware: RateLimitMiddleware instance
-        max_age_seconds: Maximum age of entries to keep (default: 1 hour)
+        max_age_seconds: Maximum age of entries to keep (default: from config)
     """
+    if max_age_seconds is None:
+        max_age_seconds = settings.RATE_LIMIT_CLEANUP_MAX_AGE
+
     current_time = time.time()
     cutoff_time = current_time - max_age_seconds
 

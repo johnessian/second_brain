@@ -18,6 +18,7 @@ from backend.websocket_manager import websocket_manager
 from backend import transcription
 from backend.services.conversation_service import ConversationService
 from backend.services.file_service import FileService
+from backend.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ class TranscriptionWorker:
                 while self.is_running:
                     # Check if paused
                     if self.is_paused:
-                        await asyncio.sleep(1)
+                        await asyncio.sleep(settings.WORKER_PAUSE_CHECK_INTERVAL)
                         continue
 
                     # Get next pending queue item
@@ -90,8 +91,8 @@ class TranscriptionWorker:
                             await self._process_item(next_item.id)
                             self.current_task_id = None
                         else:
-                            # No items in queue, wait a bit
-                            await asyncio.sleep(2)
+                            # No items in queue, wait before checking again
+                            await asyncio.sleep(settings.QUEUE_POLL_INTERVAL)
 
                     finally:
                         db.close()
@@ -99,8 +100,8 @@ class TranscriptionWorker:
             except Exception as e:
                 logger.error(f"Worker loop crashed: {e}", exc_info=True)
                 self.current_task_id = None
-                # Brief pause before restarting
-                await asyncio.sleep(5)
+                # Brief pause before restarting (configurable)
+                await asyncio.sleep(settings.WORKER_CRASH_RECOVERY_DELAY)
                 logger.info("Restarting worker loop after crash...")
                 # Loop continues, worker stays running
 
@@ -229,8 +230,8 @@ class TranscriptionWorker:
 
             logger.info(f"Queue item {queue_item_id} completed successfully")
 
-            # Auto-remove completed item after 5 seconds
-            await asyncio.sleep(5)
+            # Auto-remove completed item after configurable delay
+            await asyncio.sleep(settings.QUEUE_ITEM_AUTO_REMOVE_DELAY)
 
             # Check if still exists before deleting
             db.refresh(item)

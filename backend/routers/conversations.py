@@ -498,8 +498,8 @@ def generate_embeddings(conversation_id: int, db: Session = Depends(get_db)):
         HTTPException 404: If HybridRAG mode is disabled or conversation not found
         HTTPException 500: If embedding generation fails
     """
-    # Feature flag check
-    if not os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes"):
+    # Feature flag check (uses centralized config for type-safe boolean)
+    if not settings.HYBRIDRAG_ENABLED:
         raise HTTPException(
             status_code=404,
             detail="Embedding endpoint not available. Enable HybridRAG mode to use this feature."
@@ -558,8 +558,8 @@ def batch_generate_embeddings(db: Session = Depends(get_db)):
         HTTPException 404: If HybridRAG mode is disabled
         HTTPException 500: If batch operation fails
     """
-    # Feature flag check
-    if not os.getenv("HYBRIDRAG_ENABLED", "false").lower() in ("true", "1", "yes"):
+    # Feature flag check (uses centralized config for type-safe boolean)
+    if not settings.HYBRIDRAG_ENABLED:
         raise HTTPException(
             status_code=404,
             detail="Embedding endpoint not available. Enable HybridRAG mode to use this feature."
