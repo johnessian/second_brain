@@ -140,9 +140,10 @@ WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
 | 11 | Cost Validation | 3-5 days | Pending |
 | 12 | Test Infrastructure | 2-3 days | ✅ Complete |
 | **13** | **Tech Debt Sprint** | **6 weeks** | **🚧 Week 1-2 ✅, Week 3 next** |
-| 14 | Advanced HybridRAG (RRF, BM25, caching) | 3-4 weeks | Pending |
-| 15 | Observability Dashboard (React + Grafana) | 3-4 weeks | Pending |
-| 16 | Analytics & ML (anomaly detection, A/B) | 2-3 weeks | Pending |
+| **14** | **Model Benchmarking & Evaluation** | **TBD** | **📋 NEW** |
+| 15 | Advanced HybridRAG (RRF, BM25, caching) | 3-4 weeks | Pending |
+| 16 | Observability Dashboard (React + Grafana) | 3-4 weeks | Pending |
+| 17 | Analytics & ML (anomaly detection, A/B) | 2-3 weeks | Pending |
 
 ### Phase 13 Weekly Plan
 | Week | Focus | Status |
@@ -157,6 +158,7 @@ WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
 ## Resources
 
 - **Phase 13 Plan**: `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md`
+- **Phase 14 Plan**: `docs/dev/active/PHASE_14_MODEL_BENCHMARKING.md` (NEW)
 - **Phase 9+ Requirements**: `backend/docs/PHASE_9_PLUS_REQUIREMENTS.md`
 - **Session 6 Handoff**: `docs/dev/active/SESSION_6_HANDOFF.md`
 - **Diarization Postmortem**: `docs/dev/postmortems/2025-11-28_SPEAKER_DIARIZATION_REGRESSION.md`
