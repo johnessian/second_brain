@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     COMPUTE_TYPE: str = "int8"
     WHISPER_BATCH_SIZE: int = 16
 
+    # Model Update Configuration (Phase 13 Week 2)
+    LOG_MODEL_VERSIONS_ON_STARTUP: bool = True  # Log model versions when loading models
+    WHISPER_MODEL_CACHE_DIR: Optional[str] = None  # Custom cache dir (None = ~/.cache/huggingface)
+
     # Google Drive
     GOOGLE_DRIVE_CREDENTIALS_PATH: Optional[str] = "./google_credentials.json"
     GOOGLE_DRIVE_TOKEN_PATH: Optional[str] = "./google_token.json"

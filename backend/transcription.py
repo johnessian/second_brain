@@ -9,6 +9,33 @@ from typing import Optional, Dict, Any
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+def _get_package_version(package_name: str) -> str:
+    """Get installed version of a Python package."""
+    try:
+        import importlib.metadata
+        return importlib.metadata.version(package_name)
+    except Exception:
+        return "unknown"
+
+
+def log_model_versions():
+    """Log versions of all AI models and frameworks at startup."""
+    separator = "=" * 60
+    logger.info(separator)
+    logger.info("MODEL VERSIONS")
+    logger.info(separator)
+    logger.info(f"WhisperX: {_get_package_version('whisperx')}")
+    logger.info(f"Whisper Model: {os.getenv('WHISPER_MODEL_SIZE', 'base')}")
+    logger.info(f"Pyannote Audio: {_get_package_version('pyannote.audio')}")
+    logger.info(f"PyTorch: {torch.__version__}")
+    logger.info(f"Device: {'cuda' if torch.cuda.is_available() else 'cpu'}")
+    if torch.cuda.is_available():
+        logger.info(f"CUDA Version: {torch.version.cuda}")
+        logger.info(f"GPU: {torch.cuda.get_device_name(0)}")
+    logger.info(f"Compute Type: {os.getenv('COMPUTE_TYPE', 'int8')}")
+    logger.info(separator)
+
 # --- Configuration ---
 # TODO: Make these configurable, potentially via environment variables or a config file
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base") # e.g., "tiny", "base", "small", "medium", "large-v2"
@@ -24,6 +51,10 @@ _diarize_model = None
 def load_models():
     """Loads the Whisper and Diarization models (if not already loaded)."""
     global _whisper_model, _diarize_model
+
+    # Log model versions on first load
+    if _whisper_model is None and _diarize_model is None:
+        log_model_versions()
 
     if _whisper_model is None:
         logger.info(f"Loading Whisper model '{WHISPER_MODEL_SIZE}' on device '{DEVICE}'...")
