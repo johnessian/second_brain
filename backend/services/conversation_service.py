@@ -3,6 +3,8 @@ Conversation service for managing conversation CRUD and transcription.
 
 Handles conversation creation, transcription processing, title/summary generation,
 and integration with audio download sources (URL, YouTube).
+
+Phase 13 Week 4: Refactored to use Repository Pattern.
 """
 from sqlalchemy.orm import Session
 from typing import Optional, List
@@ -12,11 +14,15 @@ import aiohttp
 import uuid
 import yt_dlp
 
-from backend.models import Conversation, Speaker, TranscriptSegment
+from backend.models import Conversation, TranscriptSegment
 from backend import transcription, summarization
 from backend.services.speaker_service import SpeakerService
 from backend.services import embedding_service
 from backend.config import settings
+from backend.repositories.conversation_repository import ConversationRepository
+from backend.repositories.speaker_repository import SpeakerRepository
+from backend.repositories.segment_repository import SegmentRepository
+from backend.events import publish_event, EventTypes
 
 logger = logging.getLogger(__name__)
 
@@ -24,15 +30,27 @@ logger = logging.getLogger(__name__)
 class ConversationService:
     """Business logic for conversation management."""
 
-    def __init__(self, db: Session):
+    def __init__(
+        self,
+        db: Session,
+        conversation_repo: Optional[ConversationRepository] = None,
+        speaker_repo: Optional[SpeakerRepository] = None,
+        segment_repo: Optional[SegmentRepository] = None
+    ):
         """
-        Initialize ConversationService with database session.
+        Initialize ConversationService with database session and optional repositories.
 
         Args:
             db: SQLAlchemy database session
+            conversation_repo: Optional ConversationRepository (created if not provided)
+            speaker_repo: Optional SpeakerRepository (created if not provided)
+            segment_repo: Optional SegmentRepository (created if not provided)
         """
         self.db = db
-        self.speaker_service = SpeakerService(db)
+        self.conversation_repo = conversation_repo or ConversationRepository(db)
+        self.speaker_repo = speaker_repo or SpeakerRepository(db)
+        self.segment_repo = segment_repo or SegmentRepository(db)
+        self.speaker_service = SpeakerService(db, self.speaker_repo)
 
     def get_by_id(self, conversation_id: int) -> Optional[Conversation]:
         """
@@ -44,9 +62,7 @@ class ConversationService:
         Returns:
             Conversation object or None if not found
         """
-        return self.db.query(Conversation).filter(
-            Conversation.id == conversation_id
-        ).first()
+        return self.conversation_repo.get_by_id(conversation_id)
 
     def get_all(self, skip: int = 0, limit: int = 100) -> List[Conversation]:
         """
@@ -59,9 +75,7 @@ class ConversationService:
         Returns:
             List of Conversation objects
         """
-        return self.db.query(Conversation).order_by(
-            Conversation.created_at.desc()
-        ).offset(skip).limit(limit).all()
+        return self.conversation_repo.get_all_ordered(skip, limit)
 
     def create_conversation(
         self,
@@ -80,16 +94,22 @@ class ConversationService:
         Returns:
             Created Conversation object
         """
-        conversation = Conversation(
-            title=title,
-            original_filename=original_filename,
-            file_path=file_path
+        conversation = self.conversation_repo.create_from_fields(
+            title, original_filename, file_path
         )
-        self.db.add(conversation)
-        self.db.commit()
-        self.db.refresh(conversation)
+        self.conversation_repo.commit()
+        self.conversation_repo.refresh(conversation)
 
         logger.info(f"Created conversation {conversation.id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.CONVERSATION_CREATED,
+            id=conversation.id,
+            title=conversation.title,
+            original_filename=conversation.original_filename
+        )
+
         return conversation
 
     def process_transcription(
@@ -132,24 +152,31 @@ class ConversationService:
             speaker_name = segment_data.get("speaker", "UNKNOWN")
 
             # Get or create speaker
-            speaker = self.speaker_service.get_or_create_speaker(
+            speaker = self.speaker_repo.get_or_create(
                 conversation.id,
                 speaker_name,
                 speakers_cache
             )
 
             # Create segment
-            segment = TranscriptSegment(
+            segment = self.segment_repo.create_segment(
+                conversation_id=conversation.id,
                 text=segment_data.get("text", "").strip(),
                 start_time=str(segment_data.get("start", "0.0")),
                 end_time=str(segment_data.get("end", "0.0")),
-                conversation_id=conversation.id,
                 speaker=speaker
             )
-            self.db.add(segment)
 
-        self.db.commit()
+        self.segment_repo.commit()
         logger.info(f"Saved {len(result['segments'])} segments for conversation {conversation.id}")
+
+        # Emit transcription complete event
+        publish_event(
+            EventTypes.CONVERSATION_TRANSCRIPTION_COMPLETE,
+            id=conversation.id,
+            segment_count=len(result['segments']),
+            language=language
+        )
 
         # Auto-embed in HybridRAG mode (Phase 6)
         if settings.HYBRIDRAG_ENABLED:
@@ -183,13 +210,23 @@ class ConversationService:
         try:
             title, cost = summarization.generate_title(transcript_text, model=model)
             if title and title.strip():
-                conversation.title = title
-                self.db.commit()
-                self.db.refresh(conversation)
+                self.conversation_repo.update_title(conversation, title)
+                self.conversation_repo.commit()
+                self.conversation_repo.refresh(conversation)
                 # Determine which model was actually used
                 from backend.config import settings
                 used_model = model or settings.TITLE_MODEL or settings.SUMMARY_MODEL
                 logger.info(f"Generated title for conversation {conversation.id}: {title} (cost: ${cost:.6f}, model: {used_model})")
+
+                # Emit event
+                publish_event(
+                    EventTypes.CONVERSATION_TITLE_GENERATED,
+                    id=conversation.id,
+                    title=title,
+                    cost=cost,
+                    model=used_model
+                )
+
                 return title, cost, used_model
         except Exception as e:
             logger.error(f"Error generating title: {e}", exc_info=True)
@@ -222,13 +259,22 @@ class ConversationService:
         try:
             summary, cost = summarization.generate_summary(transcript_text, model=model, max_tokens=max_tokens)
             if summary:
-                conversation.summary = summary
-                self.db.commit()
-                self.db.refresh(conversation)
+                self.conversation_repo.update_summary(conversation, summary)
+                self.conversation_repo.commit()
+                self.conversation_repo.refresh(conversation)
                 # Determine which model was actually used
                 from backend.config import settings
                 used_model = model or settings.SUMMARY_MODEL
                 logger.info(f"Generated summary for conversation {conversation.id} (cost: ${cost:.6f}, model: {used_model})")
+
+                # Emit event
+                publish_event(
+                    EventTypes.CONVERSATION_SUMMARY_GENERATED,
+                    id=conversation.id,
+                    cost=cost,
+                    model=used_model
+                )
+
                 return summary, cost, used_model
         except Exception as e:
             logger.error(f"Error generating summary: {e}", exc_info=True)
@@ -262,14 +308,8 @@ class ConversationService:
 
         try:
             # Delete existing segments and speakers
-            self.db.query(TranscriptSegment).filter(
-                TranscriptSegment.conversation_id == conversation_id
-            ).delete(synchronize_session=False)
-
-            self.db.query(Speaker).filter(
-                Speaker.conversation_id == conversation_id
-            ).delete(synchronize_session=False)
-
+            self.conversation_repo.delete_all_segments(conversation_id)
+            self.conversation_repo.delete_all_speakers(conversation_id)
             self.db.flush()
 
             # Process new transcription
@@ -280,7 +320,7 @@ class ConversationService:
             # Generate new title
             self.generate_title(conversation)
 
-            self.db.refresh(conversation)
+            self.conversation_repo.refresh(conversation)
             return conversation
 
         except Exception as e:
@@ -332,8 +372,8 @@ class ConversationService:
 
             # Process transcription
             if not self.process_transcription(conversation, language):
-                self.db.delete(conversation)
-                self.db.commit()
+                self.conversation_repo.delete(conversation)
+                self.conversation_repo.commit()
                 if file_location.exists():
                     file_location.unlink()
                 return None
@@ -406,8 +446,8 @@ class ConversationService:
 
             # Process transcription
             if not self.process_transcription(conversation, language):
-                self.db.delete(conversation)
-                self.db.commit()
+                self.conversation_repo.delete(conversation)
+                self.conversation_repo.commit()
                 if file_location.exists():
                     file_location.unlink()
                 return None
@@ -442,8 +482,8 @@ class ConversationService:
         file_path = conversation.file_path
 
         # Delete from database (cascades to segments and speakers)
-        self.db.delete(conversation)
-        self.db.commit()
+        self.conversation_repo.delete(conversation)
+        self.conversation_repo.commit()
 
         # Delete file
         if file_path and Path(file_path).exists():
@@ -454,6 +494,13 @@ class ConversationService:
                 logger.error(f"Error deleting file: {e}")
 
         logger.info(f"Deleted conversation {conversation_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.CONVERSATION_DELETED,
+            id=conversation_id
+        )
+
         return True
 
     def generate_srt_transcript(

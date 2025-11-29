@@ -3,14 +3,17 @@ Tag service for managing hierarchical tags.
 
 Handles tag CRUD operations, tag assignments to conversations,
 and tag hierarchy management.
+
+Phase 13 Week 4: Refactored to use Repository Pattern.
 """
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 from typing import Optional, List
 import logging
 import re
 
 from backend.models import Tag, Conversation
+from backend.repositories.tag_repository import TagRepository
+from backend.events import publish_event, EventTypes
 
 logger = logging.getLogger(__name__)
 
@@ -18,14 +21,20 @@ logger = logging.getLogger(__name__)
 class TagService:
     """Business logic for tag management."""
 
-    def __init__(self, db: Session):
+    def __init__(
+        self,
+        db: Session,
+        tag_repo: Optional[TagRepository] = None
+    ):
         """
-        Initialize TagService with database session.
+        Initialize TagService with database session and optional repository.
 
         Args:
             db: SQLAlchemy database session
+            tag_repo: Optional TagRepository (created if not provided)
         """
         self.db = db
+        self.tag_repo = tag_repo or TagRepository(db)
 
     def get_all(self) -> List[Tag]:
         """
@@ -34,7 +43,7 @@ class TagService:
         Returns:
             List of all Tag objects
         """
-        return self.db.query(Tag).all()
+        return self.tag_repo.get_all()
 
     def get_by_id(self, tag_id: int) -> Optional[Tag]:
         """
@@ -46,7 +55,7 @@ class TagService:
         Returns:
             Tag object or None if not found
         """
-        return self.db.get(Tag, tag_id)
+        return self.tag_repo.get_by_id(tag_id)
 
     def create_tag(
         self,
@@ -75,23 +84,26 @@ class TagService:
 
         # Default to Root if no parent specified
         if parent_id is None:
-            root = self.db.query(Tag).filter(
-                Tag.name == "Root",
-                Tag.parent_id == None
-            ).first()
+            root = self.tag_repo.get_root_tag()
             if root:
                 parent_id = root.id
 
-        tag = Tag(name=name, parent_id=parent_id)
-        self.db.add(tag)
-
-        try:
-            self.db.commit()
-            self.db.refresh(tag)
+        tag = self.tag_repo.create_tag(name, parent_id)
+        if tag:
+            self.tag_repo.commit()
+            self.tag_repo.refresh(tag)
             logger.info(f"Created tag: {name} (ID: {tag.id})")
+
+            # Emit event
+            publish_event(
+                EventTypes.TAG_CREATED,
+                id=tag.id,
+                name=tag.name,
+                parent_id=tag.parent_id
+            )
+
             return tag
-        except IntegrityError:
-            self.db.rollback()
+        else:
             logger.warning(f"Tag already exists: {name}")
             return None
 
@@ -112,7 +124,7 @@ class TagService:
         Returns:
             Updated Tag object or None if failed
         """
-        tag = self.get_by_id(tag_id)
+        tag = self.tag_repo.get_by_id(tag_id)
 
         if not tag:
             return None
@@ -125,20 +137,27 @@ class TagService:
             if not re.match(r'^[A-Za-z0-9_-]+$', name):
                 logger.warning(f"Invalid tag name: {name}")
                 return None
-            tag.name = name
+            tag = self.tag_repo.update_name(tag, name)
+            if not tag:
+                logger.warning(f"Tag name already exists at this level")
+                return None
 
         if parent_id is not None:
-            tag.parent_id = parent_id
+            tag = self.tag_repo.update_parent(tag, parent_id)
 
-        try:
-            self.db.commit()
-            self.db.refresh(tag)
-            logger.info(f"Updated tag {tag_id}")
-            return tag
-        except IntegrityError:
-            self.db.rollback()
-            logger.warning(f"Tag name already exists at this level")
-            return None
+        self.tag_repo.commit()
+        self.tag_repo.refresh(tag)
+        logger.info(f"Updated tag {tag_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.TAG_UPDATED,
+            id=tag.id,
+            name=tag.name,
+            parent_id=tag.parent_id
+        )
+
+        return tag
 
     def delete_tag(self, tag_id: int) -> bool:
         """
@@ -150,7 +169,7 @@ class TagService:
         Returns:
             True if deleted, False if cannot delete
         """
-        tag = self.get_by_id(tag_id)
+        tag = self.tag_repo.get_by_id(tag_id)
 
         if not tag:
             return False
@@ -159,18 +178,27 @@ class TagService:
             logger.warning(f"Cannot delete special tag: {tag.name}")
             return False
 
-        if tag.children:
+        if self.tag_repo.has_children(tag_id):
             logger.warning(f"Cannot delete tag with children: {tag.name}")
             return False
 
-        if tag.conversations:
+        if self.tag_repo.has_conversations(tag):
             logger.warning(f"Cannot delete tag with conversations: {tag.name}")
             return False
 
-        self.db.delete(tag)
-        self.db.commit()
+        tag_name = tag.name
+        self.tag_repo.delete(tag)
+        self.tag_repo.commit()
 
         logger.info(f"Deleted tag {tag_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.TAG_DELETED,
+            id=tag_id,
+            name=tag_name
+        )
+
         return True
 
     def assign_tags_to_conversation(
@@ -189,16 +217,13 @@ class TagService:
         Returns:
             List of assigned Tag objects or None if conversation not found
         """
-        conversation = self.db.get(Conversation, conversation_id)
+        conversation = self.tag_repo.get_conversation(conversation_id)
 
         if not conversation:
             return None
 
         # Get Root tag
-        root = self.db.query(Tag).filter(
-            Tag.name == "Root",
-            Tag.parent_id == None
-        ).first()
+        root = self.tag_repo.get_root_tag()
 
         if not root:
             logger.error("Root tag not found")
@@ -210,37 +235,48 @@ class TagService:
             if name in ["Root", "Uncategorized"]:
                 continue
 
-            tag = self.db.query(Tag).filter(Tag.name == name).first()
+            tag = self.tag_repo.get_by_name(name)
 
             if not tag:
-                tag = Tag(name=name, parent_id=root.id)
-                self.db.add(tag)
-                try:
-                    self.db.commit()
-                    self.db.refresh(tag)
-                except IntegrityError:
-                    self.db.rollback()
-                    tag = self.db.query(Tag).filter(
-                        Tag.name == name,
-                        Tag.parent_id == root.id
-                    ).first()
+                tag = self.tag_repo.create_tag(name, root.id)
+                if tag:
+                    self.tag_repo.commit()
+                    self.tag_repo.refresh(tag)
+                else:
+                    # Tag might have been created by another process
+                    tag = self.tag_repo.get_by_name_and_parent(name, root.id)
 
-            tags.append(tag)
+            if tag:
+                tags.append(tag)
 
         # Remove Uncategorized if present
-        uncategorized = self.db.query(Tag).filter(
-            Tag.name == "Uncategorized"
-        ).first()
+        uncategorized = self.tag_repo.get_uncategorized_tag()
 
         if uncategorized and uncategorized in conversation.tags:
-            conversation.tags.remove(uncategorized)
+            self.tag_repo.remove_tag_from_conversation(conversation, uncategorized)
 
         # Assign tags
-        conversation.tags = tags if tags else [uncategorized]
-        self.db.commit()
-        self.db.refresh(conversation)
+        if tags:
+            self.tag_repo.assign_tags_to_conversation(conversation, tags)
+        else:
+            self.tag_repo.assign_tags_to_conversation(
+                conversation,
+                [uncategorized] if uncategorized else []
+            )
+
+        self.tag_repo.commit()
+        self.tag_repo.refresh(conversation)
 
         logger.info(f"Assigned {len(tags)} tags to conversation {conversation_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.TAG_ASSIGNED,
+            conversation_id=conversation_id,
+            tag_ids=[t.id for t in tags],
+            tag_names=[t.name for t in tags]
+        )
+
         return [t for t in conversation.tags if t.name != "Uncategorized"]
 
     def remove_tag_from_conversation(
@@ -258,27 +294,32 @@ class TagService:
         Returns:
             List of remaining Tag objects or None if not found
         """
-        conversation = self.db.get(Conversation, conversation_id)
-        tag = self.get_by_id(tag_id)
+        conversation = self.tag_repo.get_conversation(conversation_id)
+        tag = self.tag_repo.get_by_id(tag_id)
 
         if not conversation or not tag:
             return None
 
-        if tag in conversation.tags:
-            conversation.tags.remove(tag)
+        self.tag_repo.remove_tag_from_conversation(conversation, tag)
 
         # Always keep at least one tag
         if not conversation.tags:
-            uncategorized = self.db.query(Tag).filter(
-                Tag.name == "Uncategorized"
-            ).first()
+            uncategorized = self.tag_repo.get_uncategorized_tag()
             if uncategorized:
-                conversation.tags.append(uncategorized)
+                self.tag_repo.add_tag_to_conversation(conversation, uncategorized)
 
-        self.db.commit()
-        self.db.refresh(conversation)
+        self.tag_repo.commit()
+        self.tag_repo.refresh(conversation)
 
         logger.info(f"Removed tag {tag_id} from conversation {conversation_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.TAG_REMOVED,
+            conversation_id=conversation_id,
+            tag_id=tag_id
+        )
+
         return [t for t in conversation.tags if t.name != "Uncategorized"]
 
     def get_conversations_by_tag(self, tag_id: int) -> Optional[List[Conversation]]:
@@ -291,7 +332,7 @@ class TagService:
         Returns:
             List of Conversation objects or None if tag not found
         """
-        tag = self.get_by_id(tag_id)
+        tag = self.tag_repo.get_by_id(tag_id)
 
         if not tag:
             return None

@@ -2,11 +2,16 @@
 Speaker service for managing speaker operations.
 
 Handles speaker renaming, deletion, merging, and creation.
+
+Phase 13 Week 4: Refactored to use Repository Pattern.
 """
 from sqlalchemy.orm import Session
 from typing import Optional
 import logging
-from backend.models import Speaker, TranscriptSegment
+
+from backend.models import Speaker
+from backend.repositories.speaker_repository import SpeakerRepository
+from backend.events import publish_event, EventTypes
 
 logger = logging.getLogger(__name__)
 
@@ -14,14 +19,20 @@ logger = logging.getLogger(__name__)
 class SpeakerService:
     """Business logic for speaker management."""
 
-    def __init__(self, db: Session):
+    def __init__(
+        self,
+        db: Session,
+        speaker_repo: Optional[SpeakerRepository] = None
+    ):
         """
-        Initialize SpeakerService with database session.
+        Initialize SpeakerService with database session and optional repository.
 
         Args:
             db: SQLAlchemy database session
+            speaker_repo: Optional SpeakerRepository (created if not provided)
         """
         self.db = db
+        self.speaker_repo = speaker_repo or SpeakerRepository(db)
 
     def rename_speaker(
         self,
@@ -40,19 +51,28 @@ class SpeakerService:
         Returns:
             Updated Speaker object or None if not found
         """
-        speaker = self.db.query(Speaker).filter(
-            Speaker.conversation_id == conversation_id,
-            Speaker.original_name == original_name
-        ).first()
+        speaker = self.speaker_repo.get_by_original_name(
+            conversation_id, original_name
+        )
 
         if not speaker:
             return None
 
-        speaker.friendly_name = friendly_name
-        self.db.commit()
-        self.db.refresh(speaker)
+        speaker = self.speaker_repo.update_friendly_name(speaker, friendly_name)
+        self.speaker_repo.commit()
+        self.speaker_repo.refresh(speaker)
 
         logger.info(f"Renamed speaker '{original_name}' to '{friendly_name}' in conversation {conversation_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.SPEAKER_RENAMED,
+            speaker_id=speaker.id,
+            conversation_id=conversation_id,
+            original_name=original_name,
+            new_friendly_name=friendly_name
+        )
+
         return speaker
 
     def delete_speaker(
@@ -70,24 +90,29 @@ class SpeakerService:
         Returns:
             True if deleted, False if not found
         """
-        speaker = self.db.query(Speaker).filter(
-            Speaker.id == speaker_id,
-            Speaker.conversation_id == conversation_id
-        ).first()
+        speaker = self.speaker_repo.get_by_id_and_conversation(
+            speaker_id, conversation_id
+        )
 
         if not speaker:
             return False
 
-        # Delete all segments
-        self.db.query(TranscriptSegment).filter(
-            TranscriptSegment.speaker_id == speaker_id
-        ).delete()
+        # Delete all segments first
+        self.speaker_repo.delete_all_segments(speaker_id)
 
         # Delete speaker
-        self.db.delete(speaker)
-        self.db.commit()
+        self.speaker_repo.delete(speaker)
+        self.speaker_repo.commit()
 
         logger.info(f"Deleted speaker {speaker_id} and their segments from conversation {conversation_id}")
+
+        # Emit event
+        publish_event(
+            EventTypes.SPEAKER_DELETED,
+            speaker_id=speaker_id,
+            conversation_id=conversation_id
+        )
+
         return True
 
     def merge_speakers(
@@ -110,33 +135,37 @@ class SpeakerService:
         Returns:
             True if successful, False if speakers not found
         """
-        source = self.db.query(Speaker).filter(
-            Speaker.id == source_speaker_id,
-            Speaker.conversation_id == conversation_id
-        ).first()
+        source = self.speaker_repo.get_by_id_and_conversation(
+            source_speaker_id, conversation_id
+        )
 
-        target = self.db.query(Speaker).filter(
-            Speaker.id == target_speaker_id,
-            Speaker.conversation_id == conversation_id
-        ).first()
+        target = self.speaker_repo.get_by_id_and_conversation(
+            target_speaker_id, conversation_id
+        )
 
         if not source or not target:
             return False
 
         # Reassign all segments
-        updated_count = self.db.query(TranscriptSegment).filter(
-            TranscriptSegment.speaker_id == source_speaker_id,
-            TranscriptSegment.conversation_id == conversation_id
-        ).update(
-            {"speaker_id": target_speaker_id},
-            synchronize_session=False
+        updated_count = self.speaker_repo.reassign_segments(
+            source_speaker_id, target_speaker_id, conversation_id
         )
 
         # Delete source speaker
-        self.db.delete(source)
-        self.db.commit()
+        self.speaker_repo.delete(source)
+        self.speaker_repo.commit()
 
         logger.info(f"Merged speaker {source_speaker_id} into {target_speaker_id} ({updated_count} segments)")
+
+        # Emit event
+        publish_event(
+            EventTypes.SPEAKER_MERGED,
+            source_speaker_id=source_speaker_id,
+            target_speaker_id=target_speaker_id,
+            conversation_id=conversation_id,
+            segments_moved=updated_count
+        )
+
         return True
 
     def get_or_create_speaker(
@@ -157,24 +186,6 @@ class SpeakerService:
         Returns:
             Speaker object
         """
-        if speaker_name in cache:
-            return cache[speaker_name]
-
-        existing = self.db.query(Speaker).filter(
-            Speaker.conversation_id == conversation_id,
-            Speaker.original_name == speaker_name
-        ).first()
-
-        if existing:
-            cache[speaker_name] = existing
-            return existing
-
-        new_speaker = Speaker(
-            original_name=speaker_name,
-            friendly_name=speaker_name,
-            conversation_id=conversation_id
+        return self.speaker_repo.get_or_create(
+            conversation_id, speaker_name, cache
         )
-        self.db.add(new_speaker)
-        cache[speaker_name] = new_speaker
-
-        return new_speaker
