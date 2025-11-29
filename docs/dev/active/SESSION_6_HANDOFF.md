@@ -138,14 +138,58 @@ Status: Clean (all changes committed)
 Latest commit: 4decc7c
 ```
 
+## Full Roadmap Reference
+
+**Current Position**: Phase 13 (Tech Debt Sprint), Week 1 partial
+
+### Phases Overview
+| Phase | Focus | Duration | Status |
+|-------|-------|----------|--------|
+| 0-8 | Core features, HybridRAG, Metrics | - | ✅ Complete |
+| 9 | Error Handling & Retry Queue | 2-3 weeks | Pending |
+| 10 | Metrics Buffering | 1-2 weeks | Pending |
+| 11 | Cost Validation | 3-5 days | Pending |
+| 12 | Test Infrastructure | 2-3 days | ✅ Complete |
+| **13** | **Tech Debt Sprint** | **6 weeks** | **🚧 Week 1 partial** |
+| 14 | Advanced HybridRAG (RRF, BM25, caching) | 3-4 weeks | Pending |
+| 15 | Observability Dashboard (React + Grafana) | 3-4 weeks | Pending |
+| 16 | Analytics & ML (anomaly detection, A/B) | 2-3 weeks | Pending |
+
+### Phase 13 Week 1 Status
+| Task | Status |
+|------|--------|
+| 1.1 Security Dependencies | ✅ |
+| 1.2 Pin Dependencies | ⏭️ Skipped (philosophy) |
+| 1.3 Pyannote 3.4.0 | ✅ |
+| 1.4 datetime.utcnow() fix | ⬜ Pending |
+| 1.5 DB Session Management | ⬜ Pending |
+| 1.6 Remove Duplicate get_db() | ⬜ Pending |
+| 1.7 Environment Validation | ⬜ Pending |
+| 1.8 Alembic Migrations | ✅ |
+| 1.9 Integration Tests | 🟡 Partial |
+
+**Detailed Phase 13 Plan**: `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md`
+**Detailed Phase 9-16 Requirements**: `backend/docs/PHASE_9_PLUS_REQUIREMENTS.md`
+
 ## Next Session Priorities
 
-1. **Optional**: Review and potentially fix the 34 pre-existing test failures
-2. **Optional**: Complete os.getenv() migration to config
-3. **Monitor**: Watch for any new diarization issues with future transcriptions
+### Option A: Continue Phase 13 Week 1
+1. Fix datetime.utcnow() in queue_worker.py, metrics_service.py
+2. Fix DB session management in summarization.py
+3. Remove duplicate get_db() from database.py
+4. Add environment validation to config.py
+
+### Option B: Fix Pre-existing Test Failures
+1. Address 34 OpenAI mock issues (MagicMock returning non-numeric)
+2. Fix 3 test errors
+
+### Option C: os.getenv() Migration (Week 3 item)
+- transcription.py, google_drive.py, routers/*.py
 
 ## Resources
 
 - Postmortem: `docs/dev/postmortems/2025-11-28_SPEAKER_DIARIZATION_REGRESSION.md`
 - WhisperX Issue: https://github.com/m-bain/whisperX/issues/1195
 - Session 5 Handoff: `docs/dev/active/SESSION_5_HANDOFF.md`
+- Phase 13 Plan: `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md`
+- Phase 9+ Requirements: `backend/docs/PHASE_9_PLUS_REQUIREMENTS.md`
