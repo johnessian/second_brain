@@ -1,33 +1,38 @@
 # Session 7 Handoff Document
 
 **Date**: 2025-11-29
-**Last Updated**: 2025-11-29
+**Last Updated**: 2025-11-29 20:15 UTC
 
 ## Session Summary
 
 This session completed:
 1. **Phase 13 Week 1** (Tasks 1.4-1.7) - Verified completion, added TRANSCRIPTION_ENGINE validation
 2. **Phase 13 Week 2** (Tasks 2.1-2.5) - AI Model Modernization complete
+3. **Phase 14 Created** - New phase for Model Benchmarking & Evaluation (roadmap renumbered)
+4. **Model Research** - Researched large-v3, large-v3-turbo, distil-large-v3.5 options
 
 ## Quick Resume Commands
 
 ```bash
-# Verify Phase 13 Week 1 status
+# Navigate and activate
 cd /home/ionut/16-transcripter/backend
 source venv/bin/activate
 
-# Check config validation works
+# Verify config validation works
 PYTHONPATH=/home/ionut/16-transcripter python -c "from backend.config import settings; print(f'TRANSCRIPTION_ENGINE: {settings.TRANSCRIPTION_ENGINE}')"
+
+# Run model version checker
+PYTHONPATH=/home/ionut/16-transcripter python scripts/check_model_versions.py
 
 # Run key tests
 python -m pytest tests/test_services/test_metrics_service.py tests/test_integration/test_transcription_diarization.py -v
 
 # Verify latest commit
 git log -1 --oneline
-# Expected: 038f8fe feat: add TRANSCRIPTION_ENGINE validation to config
+# Expected: d95019f docs: add Phase 14 - Model Benchmarking & Evaluation
 ```
 
-## Phase 13 Week 1 Status
+## Phase 13 Week 1 Status (COMPLETE)
 
 | Task | Status | Notes |
 |------|--------|-------|
@@ -41,55 +46,6 @@ git log -1 --oneline
 | 1.8 Alembic Migrations | ✅ | Completed in Session 5 |
 | 1.9 Integration Tests | ✅ | 4 diarization regression tests added in Session 6 |
 
-**Phase 13 Week 1: COMPLETE**
-
-## Files Modified This Session
-
-| File | Change |
-|------|--------|
-| `backend/config.py` | Added TRANSCRIPTION_ENGINE field_validator |
-
-## Changes Made
-
-### `backend/config.py`
-Added validation for TRANSCRIPTION_ENGINE:
-```python
-# Valid transcription engine options (ClassVar - not an env var)
-VALID_TRANSCRIPTION_ENGINES: ClassVar[Tuple[str, ...]] = ('whisperx', 'whisperx_3.7', 'voxtral')
-
-@field_validator('TRANSCRIPTION_ENGINE')
-@classmethod
-def validate_transcription_engine(cls, v: str) -> str:
-    """Validate TRANSCRIPTION_ENGINE is a valid option."""
-    valid_engines = ('whisperx', 'whisperx_3.7', 'voxtral')
-    if v.lower() not in valid_engines:
-        raise ValueError(
-            f"TRANSCRIPTION_ENGINE must be one of: {', '.join(valid_engines)}. "
-            f"Got: '{v}'"
-        )
-    return v.lower()
-```
-
-## Commits Made
-
-```
-038f8fe feat: add TRANSCRIPTION_ENGINE validation to config
-4bbafcd docs: add Session 7 handoff document
-7c3f49e feat: Phase 13 Week 2 - AI Model Modernization
-```
-
-## Test Status
-
-### Service and Integration Tests
-```
-245 passed, 9 failed, 1 skipped, 2 errors
-```
-
-### Pre-existing Failures (from Session 5/6)
-The 9 failures and 2 errors are pre-existing OpenAI mock issues documented in Session 5:
-- OpenAI mocks returning MagicMock instead of proper response objects
-- Test infrastructure issue with database table creation
-
 ## Phase 13 Week 2 Status (COMPLETE)
 
 | Task | Status | Notes |
@@ -100,12 +56,54 @@ The 9 failures and 2 errors are pre-existing OpenAI mock issues documented in Se
 | 2.4 | ✅ | Added model config to config.py and .env.example |
 | 2.5 | ✅ | Documented large-v3-turbo support |
 
-### Large-v3-turbo Support
+## Files Modified This Session
 
-To use large-v3-turbo (6x faster transcription), set:
-```bash
-WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
+| File | Change |
+|------|--------|
+| `backend/config.py` | Added TRANSCRIPTION_ENGINE validator, LOG_MODEL_VERSIONS_ON_STARTUP, WHISPER_MODEL_CACHE_DIR |
+| `backend/transcription.py` | Added `log_model_versions()` function for startup logging |
+| `backend/scripts/check_model_versions.py` | NEW: Model version checker script |
+| `backend/.env.example` | Added WhisperX configuration documentation |
+| `docs/dev/active/PHASE_14_MODEL_BENCHMARKING.md` | NEW: Phase 14 planning document |
+| `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md` | Updated roadmap with new phase numbering |
+
+## Commits Made This Session
+
 ```
+038f8fe feat: add TRANSCRIPTION_ENGINE validation to config
+4bbafcd docs: add Session 7 handoff document
+7c3f49e feat: Phase 13 Week 2 - AI Model Modernization
+59bb45d docs: update Session 7 handoff with Week 2 completion
+d95019f docs: add Phase 14 - Model Benchmarking & Evaluation
+```
+
+## Key Decisions Made
+
+### 1. Model Upgrade Research
+- **Current model**: `large-v2` on RTX 4090 Laptop GPU
+- **Recommended upgrade**: `large-v3-turbo` via `deepdml/faster-whisper-large-v3-turbo-ct2`
+- **Why**: 6x faster, ~99% accuracy of large-v2, full WhisperX compatibility
+- **Avoid**: distil models (break WhisperX word-level alignment)
+
+### 2. Phase 14 Added
+- New phase inserted after Phase 13 for model benchmarking
+- Original phases 14-16 renumbered to 15-17
+- Will create proper system for model detection, benchmarking, comparison
+
+### 3. Large-v3 Concerns
+- Official claims: 10-20% WER reduction
+- Real-world testing: Hallucination issues reported
+- Decision: Defer to Phase 14 for proper benchmarking before upgrade
+
+## Test Status
+
+```
+245 passed, 9 failed, 1 skipped, 2 errors
+```
+
+Pre-existing failures (from Session 5/6):
+- OpenAI mocks returning MagicMock instead of proper response objects
+- Test infrastructure issue with database table creation
 
 ## Next Steps: Phase 13 Week 3
 
@@ -120,12 +118,12 @@ WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
 | 3.5 | Add request ID tracing middleware |
 
 **Files to update:**
-- `backend/transcription.py` (lines 14-18, 41)
-- `backend/database.py` (line 7)
-- `backend/google_drive.py` (lines 21-22)
-- `backend/services/conversation_service.py` (line 155)
-- `backend/routers/conversations.py` (lines 404-405)
-- `backend/routers/search.py` (line 25)
+- `backend/transcription.py` (lines 39-44) - os.getenv calls
+- `backend/database.py` (line 7) - os.getenv call
+- `backend/google_drive.py` (lines 21-22) - os.getenv calls
+- `backend/services/conversation_service.py` (line 155) - hardcoded value
+- `backend/routers/conversations.py` (lines 404-405) - feature flag check
+- `backend/routers/search.py` (line 25) - feature flag check
 
 ## Full Roadmap Reference
 
@@ -155,6 +153,28 @@ WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
 | 5 | Testing Hardening | ⬜ Pending |
 | 6 | Documentation & Docker | ⬜ Pending |
 
+## Model Research Summary (for Phase 14)
+
+### Current Setup
+- Model: `large-v2`
+- Hardware: NVIDIA GeForce RTX 4090 Laptop GPU, CUDA 12.8
+- Framework: WhisperX 3.7.4 with faster-whisper backend
+
+### Model Comparison
+| Model | Accuracy | Speed | WhisperX Compatible |
+|-------|----------|-------|---------------------|
+| large-v2 (current) | Baseline | 1x | ✅ Full |
+| large-v3 | +10-20%* | 1x | ✅ Full (hallucination issues) |
+| large-v3-turbo | ~99% of v2 | 6x | ✅ Full |
+| distil-large-v3.5 | Best short-form | 1.5x | ⚠️ Breaks alignment |
+
+*Official claim; real-world varies
+
+### Large-v3-turbo Usage
+```bash
+WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
+```
+
 ## Resources
 
 - **Phase 13 Plan**: `docs/dev/active/PHASE_13_TECH_DEBT_SPRINT.md`
@@ -162,13 +182,14 @@ WHISPER_MODEL_SIZE=deepdml/faster-whisper-large-v3-turbo-ct2
 - **Phase 9+ Requirements**: `backend/docs/PHASE_9_PLUS_REQUIREMENTS.md`
 - **Session 6 Handoff**: `docs/dev/active/SESSION_6_HANDOFF.md`
 - **Diarization Postmortem**: `docs/dev/postmortems/2025-11-28_SPEAKER_DIARIZATION_REGRESSION.md`
+- **Model Version Checker**: `backend/scripts/check_model_versions.py`
 
 ## Git State
 
 ```
 Branch: master
 Status: Clean (all changes committed)
-Latest commit: 7c3f49e feat: Phase 13 Week 2 - AI Model Modernization
+Latest commit: d95019f docs: add Phase 14 - Model Benchmarking & Evaluation
 ```
 
 ## Current Package Versions
@@ -177,4 +198,13 @@ Latest commit: 7c3f49e feat: Phase 13 Week 2 - AI Model Modernization
 pyannote.audio    3.4.0
 pyannote.core     5.0.0
 whisperx          3.7.4
+torch             2.8.0+cu128
+```
+
+## Hardware
+
+```
+GPU: NVIDIA GeForce RTX 4090 Laptop GPU
+CUDA: 12.8
+VRAM: 16GB
 ```
