@@ -145,6 +145,15 @@ class Settings(BaseSettings):
     # Rate Limiting Configuration (Phase 13 Week 3)
     RATE_LIMIT_CLEANUP_MAX_AGE: int = 3600  # Max age in seconds for rate limit history entries
 
+    # Benchmarking Configuration (Phase 14)
+    BENCHMARK_EVALUATOR_MODEL: str = "gpt-4o"  # Model for GenAI evaluation
+    BENCHMARK_SAMPLE_SIZE: int = 10  # Default number of samples
+    BENCHMARK_DATA_DIR: str = "benchmarking/data"  # Downloaded datasets
+    BENCHMARK_STATE_DIR: str = "benchmarking/state"  # Saved benchmark state
+    BENCHMARK_RESULTS_DIR: str = "benchmarking/results"  # Results JSON output
+    BENCHMARK_GENAI_EVALUATIONS: int = 3  # Evaluations per comparison
+    BENCHMARK_AGREEMENT_THRESHOLD: float = 0.6  # Required agreement for reliable result
+
     model_config = ConfigDict(
         env_file=".env",
         case_sensitive=True,

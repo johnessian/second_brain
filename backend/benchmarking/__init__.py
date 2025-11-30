@@ -37,9 +37,20 @@ from backend.benchmarking.diarization_benchmark import (
     SpeakerCountResult,
 )
 
-# Week 4 modules (placeholders)
-# from backend.benchmarking.results_reporter import ResultsReporter
-# from backend.benchmarking.migrator import SimpleMigrator, ComplexMigrationReporter
+# Week 4 modules (complete)
+from backend.benchmarking.results_reporter import (
+    ResultsReporter,
+    BenchmarkReport,
+    TranscriptionRecommendation,
+    DiarizationRecommendation,
+    MigrationType,
+)
+from backend.benchmarking.migrator import (
+    SimpleMigrator,
+    ComplexMigrationReporter,
+    MigrationResult,
+    MigrationStatus,
+)
 
 __all__ = [
     # Week 1
@@ -57,6 +68,16 @@ __all__ = [
     "DiarizationBenchmark",
     "DiarizationBenchmarkResult",
     "SpeakerCountResult",
+    # Week 4
+    "ResultsReporter",
+    "BenchmarkReport",
+    "TranscriptionRecommendation",
+    "DiarizationRecommendation",
+    "MigrationType",
+    "SimpleMigrator",
+    "ComplexMigrationReporter",
+    "MigrationResult",
+    "MigrationStatus",
 ]
 
 __version__ = "0.1.0"
