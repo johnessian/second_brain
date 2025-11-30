@@ -1,228 +1,231 @@
-# Session 10 Handoff: Phase 14 Model Benchmarking
+# Session 10 Handoff: Phase 14 Week 1 Complete
 
 **Date:** 2025-11-30
-**Session Focus:** Phase 14 Planning & Week 1 Implementation Start
-**Git Status:** Uncommitted changes (package structure created)
+**Session Focus:** Phase 14 Week 1 Implementation Complete
+**Git Status:** Clean (all changes committed)
+**Last Commit:** `40d6731` - feat: Phase 14 Week 1 complete
 
 ---
 
 ## Session Summary
 
-This session completed comprehensive planning for Phase 14 and began Week 1 implementation.
+This session completed ALL Week 1 tasks for Phase 14: Model Benchmarking & Evaluation System.
 
-### Completed This Session
+### Week 1 Tasks Completed
 
-1. **Phase 14 Planning (Complete)**
-   - Created detailed 4-week implementation plan
-   - Answered all clarifying questions with user
-   - Documented all requirements and decisions
-   - Plan saved to: `/home/ionut/.claude/plans/glowing-singing-tulip.md`
-
-2. **Task 1.0: Pyannote 4.0 Compatibility Research (Complete)**
+1. **Task 1.0: Pyannote 4.0 Compatibility Research** ✅
    - Researched pyannote 4.0 vs 3.4.0 breaking changes
    - Created: `docs/PYANNOTE_4_MIGRATION_NOTES.md`
    - Key finding: `use_auth_token` → `token` parameter rename
    - Key finding: New `exclusive_speaker_diarization` output feature
 
-3. **Task 1.1: Benchmarking Package Structure (Partial)**
-   - Created directory structure
-   - Created placeholder files with interfaces defined
-   - NOT YET: Production engine wrappers, CLI entry point
+2. **Task 1.1: Create Benchmarking Package Structure** ✅
+   - Created `backend/benchmarking/` package with all subdirectories
+   - Created all placeholder files and interfaces
+
+3. **Task 1.2: Base Engine Abstractions** ✅
+   - `TranscriptionEngine` and `DiarizationEngine` ABC classes
+   - `TranscriptionResult` and `DiarizationResult` dataclasses
+   - File: `backend/benchmarking/engines/base.py`
+
+4. **Task 1.3: Production Engine Wrappers** ✅
+   - `ProductionTranscriptionEngine` - wraps `backend/transcription.py`
+   - `ProductionDiarizationEngine` - wraps pyannote diarization
+   - Files: `backend/benchmarking/engines/production_*.py`
+
+5. **Task 1.4: Model Detector** ✅
+   - Checks HuggingFace for Whisper model updates
+   - Checks PyPI for pyannote.audio version updates
+   - Detects SIMPLE vs COMPLEX migrations
+   - File: `backend/benchmarking/model_detector.py`
+
+6. **Task 1.5: Corpus Manager** ✅
+   - Downloads VoxPopuli samples (with L2 ARCTIC fallback)
+   - Auto-selects diverse conversations from database
+   - Filters by speaker count, named speakers, segment count
+   - File: `backend/benchmarking/corpus_manager.py`
+
+7. **Task 1.6: State Manager** ✅
+   - Save/resume benchmark state with JSON serialization
+   - Resume detection on CLI startup
+   - File: `backend/benchmarking/state_manager.py`
 
 ---
 
 ## Key Decisions Made
 
-### 1. Sandboxed Implementation Architecture
-- All candidate models run in isolated sandboxed engines
-- Production code remains untouched during benchmarks
-- Each engine is self-contained, easily removable
-- Pattern: `backend/benchmarking/engines/[engine_name].py`
+### 1. Import Path Standardization
+All benchmarking modules use consistent `backend.*` import prefix:
+- `from backend.benchmarking.engines.base import ...`
+- `from backend.config import settings`
+- `from backend.database import SessionLocal`
 
-### 2. Migration Rules
-- **Simple migrations** (config change only): One-click automatic
-  - Example: `WHISPER_MODEL_SIZE=large-v2` → `large-v3-turbo`
-- **Complex migrations** (code changes): Report only, NO auto-migration
-  - Example: pyannote 3.4.0 → 4.0 (breaking API changes)
+### 2. Production Engine Wrappers Don't Unload Models
+The production wrappers mark themselves as inactive but do NOT unload the shared production models. This ensures production continues running during benchmarks.
 
-### 3. GenAI Evaluation Approach
-- Use GPT-5 for comparative evaluation
-- Run 3 evaluations per comparison
-- Require >60% agreement for reliable result
-- Configurable via `--evaluator-model` CLI flag
-
-### 4. Progressive Sample Sizes
-- Quick validation: 3-5 samples (~30 min)
-- Focused benchmark: 10 samples (~1-2 hours)
-- Extended benchmark: All samples (user prompted)
-
-### 5. State Management
-- Save state after EVERY operation
-- Enable resume with minimal data loss
-- JSON files in `benchmarking/state/`
+### 3. Migration Type Detection
+- **CONFIG_ONLY**: Whisper model changes (just update `WHISPER_MODEL_SIZE` in `.env`)
+- **CODE_CHANGE**: Pyannote major version upgrades (3.x → 4.x)
 
 ---
 
-## Files Created This Session
+## Files Created/Modified This Session
 
-### Documentation
-- `docs/PYANNOTE_4_MIGRATION_NOTES.md` - Complete pyannote 4.0 migration guide
+### New Files
+```
+backend/benchmarking/engines/production_transcription.py
+backend/benchmarking/engines/production_diarization.py
+```
 
-### Package Structure (all created)
+### Modified Files
+```
+backend/benchmarking/__init__.py
+backend/benchmarking/engines/__init__.py
+backend/benchmarking/model_detector.py (full implementation)
+backend/benchmarking/corpus_manager.py (full implementation)
+```
+
+---
+
+## Package Structure (Complete)
+
 ```
 backend/benchmarking/
 ├── __init__.py                    # Package exports
-├── model_detector.py              # Placeholder - check for new models
-├── corpus_manager.py              # Placeholder - manage test data
+├── model_detector.py              # COMPLETE - HuggingFace/PyPI checking
+├── corpus_manager.py              # COMPLETE - dataset/conversation selection
 ├── state_manager.py               # COMPLETE - save/resume state
-├── transcription_benchmark.py     # Placeholder - WER calculation
-├── diarization_benchmark.py       # Placeholder - speaker evaluation
-├── genai_evaluator.py             # Placeholder - GPT-5 evaluation
-├── results_reporter.py            # Placeholder - console output
-├── migrator.py                    # Placeholder - migration handling
+├── transcription_benchmark.py     # Placeholder - Week 2
+├── diarization_benchmark.py       # Placeholder - Week 3
+├── genai_evaluator.py             # Placeholder - Week 2/3
+├── results_reporter.py            # Placeholder - Week 4
+├── migrator.py                    # Placeholder - Week 4
 ├── engines/
 │   ├── __init__.py                # Engine exports
-│   └── base.py                    # COMPLETE - abstract base classes
-└── prompts/
-    ├── transcription_compare.txt  # COMPLETE - GenAI prompt
-    └── diarization_evaluate.txt   # COMPLETE - GenAI prompt
+│   ├── base.py                    # COMPLETE - abstract base classes
+│   ├── production_transcription.py # COMPLETE - production wrapper
+│   └── production_diarization.py  # COMPLETE - production wrapper
+├── prompts/
+│   ├── transcription_compare.txt  # COMPLETE - GenAI prompt
+│   └── diarization_evaluate.txt   # COMPLETE - GenAI prompt
+├── data/.gitkeep                  # Downloaded datasets
+└── state/.gitkeep                 # Benchmark state files
 ```
 
 ---
 
-## Current Todo List State
-
-```
-1. [completed] Task 1.0: Pyannote 4.0 Compatibility Research
-2. [in_progress] Task 1.1: Create Benchmarking Package Structure
-3. [pending] Task 1.2: Base Engine Abstractions
-4. [pending] Task 1.3: Production Engine Wrappers
-5. [pending] Task 1.4: Model Detector
-6. [pending] Task 1.5: Corpus Manager
-7. [pending] Task 1.6: State Manager
-```
-
----
-
-## Next Immediate Steps
-
-### To Complete Task 1.1
-1. Create `.gitkeep` files for data/ and state/ directories
-2. Verify package imports work correctly
-
-### Task 1.2: Base Engine Abstractions
-Already complete in `engines/base.py`:
-- `TranscriptionEngine` ABC
-- `DiarizationEngine` ABC
-- `TranscriptionResult` dataclass
-- `DiarizationResult` dataclass
-
-### Task 1.3: Production Engine Wrappers
-Need to create:
-- `backend/benchmarking/engines/production_transcription.py`
-- `backend/benchmarking/engines/production_diarization.py`
-These wrap existing `backend/transcription.py` to match engine interface.
-
----
-
-## Research Findings to Remember
-
-### Pyannote 4.0 Breaking Changes
-1. `use_auth_token` → `token` parameter
-2. Model name: `pyannote/speaker-diarization-community-1`
-3. Audio backends: sox/soundfile removed, ffmpeg only
-4. New feature: `output.exclusive_speaker_diarization`
-5. VBx clustering instead of agglomerative
-
-### Best GenAI Model (Nov 2025)
-- GPT-5 is OpenAI's current flagship reasoning model
-- Has configurable "reasoning effort" levels
-- Alternative: GPT-5 mini for cost savings
-
-### WER Calculation
-- Use `jiwer` library (v4.0.0)
-- Text normalization critical before comparison
-- Track S/I/D (substitution/insertion/deletion) counts
-
-### Public Datasets for Benchmarking
-- VoxPopuli: EU parliament, non-native English speakers
-- L2 ARCTIC: 24 non-native speakers from 6 languages (fallback)
-
----
-
-## Dependencies to Add
-
-```
-jiwer>=4.0.0              # WER calculation
-huggingface_hub>=0.20.0   # Model version checking
-rich>=13.0.0              # CLI output formatting
-tqdm>=4.65.0              # Progress tracking
-```
-
----
-
-## Commands for Next Session
+## Verification Commands
 
 ```bash
-# Verify package structure
-ls -la backend/benchmarking/
-ls -la backend/benchmarking/engines/
+# Verify package imports
+cd /home/ionut/16-transcripter
+source backend/venv/bin/activate
+python -c "
+import sys
+sys.path.insert(0, '/home/ionut/16-transcripter')
+from dotenv import load_dotenv
+load_dotenv('backend/.env')
 
-# Test imports work
-cd backend && python -c "from benchmarking import *; print('OK')"
+from backend.benchmarking import ModelDetector, CorpusManager, StateManager
+from backend.benchmarking.engines import ProductionTranscriptionEngine, ProductionDiarizationEngine
+print('All imports OK!')
+"
 
-# Run tests to ensure nothing broke
-./test.sh
+# Test Model Detector
+python -c "
+import sys
+sys.path.insert(0, '/home/ionut/16-transcripter')
+from dotenv import load_dotenv
+load_dotenv('backend/.env')
+from backend.benchmarking.model_detector import ModelDetector
 
-# Continue with Week 1 tasks
-# 1. Complete Task 1.1 (add .gitkeep files)
-# 2. Mark Task 1.2 as complete (already done in base.py)
-# 3. Start Task 1.3 (production engine wrappers)
+detector = ModelDetector()
+print(detector.format_upgrades_table())
+"
+
+# Test Corpus Manager
+python -c "
+import sys
+sys.path.insert(0, '/home/ionut/16-transcripter')
+from dotenv import load_dotenv
+load_dotenv('backend/.env')
+from backend.benchmarking.corpus_manager import CorpusManager
+
+manager = CorpusManager()
+samples = manager.select_diverse_conversations(num_samples=5, require_named_speakers=False)
+print(manager.get_sample_summary(samples))
+"
 ```
 
 ---
 
-## Uncommitted Changes
+## Next Steps: Week 2 Tasks
 
-All changes are uncommitted. To commit:
+### Task 2.1: Sandboxed Whisper Engine Implementations (12 hours)
+Create:
+- `backend/benchmarking/engines/whisper_v3_engine.py`
+- `backend/benchmarking/engines/whisper_v3_turbo_engine.py`
+- `backend/benchmarking/engines/whisper_distil_engine.py`
 
-```bash
-git add backend/benchmarking/ docs/PYANNOTE_4_MIGRATION_NOTES.md
-git commit -m "feat: Phase 14 Week 1 - benchmarking package structure
+Each engine:
+- Self-contained, minimal implementation
+- Loads its OWN model instance (not production's)
+- Implements TranscriptionEngine interface
+- Includes `unload_model()` to free VRAM
 
-- Add benchmarking package with engine abstractions
-- Create pyannote 4.0 migration research notes
-- Implement state manager for benchmark resume
-- Add GenAI evaluation prompt templates
+### Task 2.2: WER Calculator (6 hours)
+Extend: `backend/benchmarking/transcription_benchmark.py`
+- Use jiwer library for WER calculation
+- Text normalization before comparison
+- Track S/I/D counts
 
-Part of Phase 14: Model Benchmarking & Evaluation System"
+### Task 2.3: GenAI Transcription Evaluator (10 hours)
+Implement: `backend/benchmarking/genai_evaluator.py`
+- Compare transcriptions using GPT-5
+- Run 3 evaluations per comparison
+- Require >60% agreement
+
+### Task 2.4: Transcription Benchmark Runner (8 hours)
+Extend: `backend/benchmarking/transcription_benchmark.py`
+- Run transcription for each engine on each sample
+- Load one engine at a time, unload before loading next
+- Save state after EACH sample
+
+---
+
+## Current Test Results
+
+```
+Model Detector:
+  - Found 3 Whisper model upgrades (large-v3, large-v3-turbo, distil-large-v3)
+  - Found pyannote.audio 4.0.2 upgrade (COMPLEX migration)
+
+Corpus Manager:
+  - Successfully selects diverse conversations
+  - Found 29 conversations with audio files
+  - 5 samples selected with speaker counts 1-7
+  - 3 have named speakers for ground truth
+
+State Manager:
+  - Working save/load/resume functionality
+  - 0 incomplete benchmarks currently
 ```
 
 ---
 
 ## Plan File Location
 
-The complete Phase 14 plan is saved at:
+The complete Phase 14 plan is at:
 `/home/ionut/.claude/plans/glowing-singing-tulip.md`
-
-This contains:
-- Full 4-week implementation plan
-- Architecture diagrams
-- All requirements and decisions
-- Risk mitigations
-- Success criteria
 
 ---
 
-## Key Insights
+## Commits This Session
 
-1. **WhisperX Diarization Wrapper**: WhisperX has its own `DiarizationPipeline` that wraps pyannote. For benchmarking pyannote 4.0, we bypass WhisperX's wrapper and use pyannote directly.
-
-2. **Pyannote 4.0 Coexistence**: Cannot run pyannote 3.4.0 and 4.0 in same environment. Will install 4.0 temporarily for benchmarking (WhisperX should still work).
-
-3. **exclusive_speaker_diarization**: New pyannote 4.0 feature that produces cleaner boundaries without overlaps - ideal for transcription alignment.
+1. `15e23a2` - feat: Phase 14 Week 1 - benchmarking package structure
+2. `40d6731` - feat: Phase 14 Week 1 complete - model detector and corpus manager
 
 ---
 
 **Last Updated:** 2025-11-30
-**Next Phase:** Complete Week 1 Tasks 1.2-1.6
+**Next Phase:** Week 2 - Sandboxed Transcription Engines & WER Benchmarking
