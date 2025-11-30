@@ -1,0 +1,26 @@
+You are evaluating two transcriptions of the same audio.
+The speaker is a non-native English speaker from Romania.
+
+TRANSCRIPTION A:
+{transcription_a}
+
+TRANSCRIPTION B:
+{transcription_b}
+
+Evaluate which transcription:
+1. Makes more grammatical and semantic sense
+2. Appears more accurate and natural
+3. Has fewer obvious errors or hallucinations
+
+Consider:
+- Word choices and phrasing
+- Grammar and sentence structure
+- Coherence and flow
+- Signs of hallucination (repeated words, made-up content)
+
+Respond with JSON only, no additional text:
+{
+  "winner": "A" | "B" | "TIE",
+  "confidence": 0.0-1.0,
+  "explanation": "Brief explanation of your reasoning (1-2 sentences)"
+}

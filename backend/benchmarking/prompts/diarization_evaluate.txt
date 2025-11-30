@@ -1,0 +1,37 @@
+You are evaluating speaker diarization quality.
+Below are two versions of the same conversation with speaker boundaries marked.
+
+VERSION A (Model: {model_a}):
+{diarization_a}
+
+VERSION B (Model: {model_b}):
+{diarization_b}
+
+Ground truth speaker count: {ground_truth_speaker_count}
+
+Evaluate which diarization:
+1. Has more natural speaker turn boundaries
+2. Better captures the flow of conversation
+3. Makes more sense given the context
+4. More accurately identifies the number of speakers
+
+Consider:
+- Do speaker changes occur at natural conversation points?
+- Are there any awkward mid-sentence speaker changes?
+- Does the flow feel like a real conversation?
+- Is the speaker count reasonable for the content?
+
+Respond with JSON only, no additional text:
+{
+  "winner": "A" | "B" | "TIE",
+  "confidence": 0.0-1.0,
+  "speaker_count_accuracy": {
+    "A": true/false,
+    "B": true/false
+  },
+  "boundary_naturalness": {
+    "A": 1-10,
+    "B": 1-10
+  },
+  "explanation": "Brief explanation of your reasoning (1-2 sentences)"
+}
