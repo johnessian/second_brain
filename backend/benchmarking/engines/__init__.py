@@ -32,6 +32,9 @@ from backend.benchmarking.engines.whisper_v3_engine import WhisperV3Engine
 from backend.benchmarking.engines.whisper_v3_turbo_engine import WhisperV3TurboEngine
 from backend.benchmarking.engines.whisper_distil_engine import WhisperDistilEngine
 
+# Sandboxed diarization candidates (Week 3)
+from backend.benchmarking.engines.pyannote4_engine import Pyannote4Engine
+
 __all__ = [
     # Base classes
     "TranscriptionEngine",
@@ -46,4 +49,6 @@ __all__ = [
     "WhisperV3Engine",
     "WhisperV3TurboEngine",
     "WhisperDistilEngine",
+    # Sandboxed diarization candidates
+    "Pyannote4Engine",
 ]

@@ -226,7 +226,8 @@ class GenAIEvaluator:
         diarization_a: str,
         diarization_b: str,
         model_a_name: str,
-        model_b_name: str
+        model_b_name: str,
+        ground_truth_speaker_count: int = 0
     ) -> DiarizationEvaluationResult:
         """Evaluate which diarization has more natural speaker boundaries.
 
@@ -235,19 +236,27 @@ class GenAIEvaluator:
             diarization_b: Second diarization
             model_a_name: Name of model that produced A
             model_b_name: Name of model that produced B
+            ground_truth_speaker_count: Known true speaker count (0 if unknown)
 
         Returns:
             DiarizationEvaluationResult with winner and naturalness scores
         """
+        logger.info(f"Evaluating diarization boundaries using {self.model}")
+
         # Load prompt template
         prompt_template = self._load_prompt("diarization_evaluate.txt")
 
-        # Format prompt
+        # Format prompt with ground truth
+        ground_truth_str = (
+            str(ground_truth_speaker_count) if ground_truth_speaker_count > 0
+            else "Unknown"
+        )
         prompt = prompt_template.format(
             model_a=model_a_name,
             model_b=model_b_name,
             diarization_a=diarization_a[:3000],
             diarization_b=diarization_b[:3000],
+            ground_truth_speaker_count=ground_truth_str,
         )
 
         # Run multiple evaluations

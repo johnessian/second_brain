@@ -30,8 +30,14 @@ from backend.benchmarking.genai_evaluator import (
     DiarizationEvaluationResult,
 )
 
-# Week 3+ modules (placeholders - will raise NotImplementedError)
-# from backend.benchmarking.diarization_benchmark import DiarizationBenchmark
+# Week 3 modules (complete)
+from backend.benchmarking.diarization_benchmark import (
+    DiarizationBenchmark,
+    DiarizationBenchmarkResult,
+    SpeakerCountResult,
+)
+
+# Week 4 modules (placeholders)
 # from backend.benchmarking.results_reporter import ResultsReporter
 # from backend.benchmarking.migrator import SimpleMigrator, ComplexMigrationReporter
 
@@ -47,6 +53,10 @@ __all__ = [
     "GenAIEvaluator",
     "EvaluationResult",
     "DiarizationEvaluationResult",
+    # Week 3
+    "DiarizationBenchmark",
+    "DiarizationBenchmarkResult",
+    "SpeakerCountResult",
 ]
 
 __version__ = "0.1.0"
