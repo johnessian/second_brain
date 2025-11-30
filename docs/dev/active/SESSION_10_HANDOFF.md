@@ -1,9 +1,9 @@
-# Session 10 Handoff: Phase 14 Weeks 1-2 Complete
+# Session 10 Handoff: Phase 14 Weeks 1-3 Complete
 
 **Date:** 2025-11-30
-**Session Focus:** Phase 14 Week 1 & Week 2 Implementation Complete
+**Session Focus:** Phase 14 Week 1, Week 2, and Week 3 Implementation Complete
 **Git Status:** Clean (all changes committed)
-**Last Commit:** `26dbb1f` - docs: update Session 10 handoff with Week 2 completion
+**Last Commit:** `1249a1d` - feat: Phase 14 Week 3 - sandboxed Pyannote 4.0 engine and diarization benchmarking
 
 ---
 
@@ -13,7 +13,7 @@
 cd /home/ionut/16-transcripter
 source backend/venv/bin/activate
 
-# Verify all Week 1 + Week 2 modules work
+# Verify all Week 1 + Week 2 + Week 3 modules work
 python -c "
 import sys
 sys.path.insert(0, '/home/ionut/16-transcripter')
@@ -22,13 +22,15 @@ load_dotenv('backend/.env')
 
 from backend.benchmarking import ModelDetector, CorpusManager, StateManager
 from backend.benchmarking import TranscriptionBenchmark, GenAIEvaluator
+from backend.benchmarking import DiarizationBenchmark, DiarizationBenchmarkResult
 from backend.benchmarking.engines import (
     ProductionTranscriptionEngine,
     WhisperV3Engine,
     WhisperV3TurboEngine,
     WhisperDistilEngine,
+    Pyannote4Engine,
 )
-print('All Week 1 + Week 2 imports OK!')
+print('All Week 1 + Week 2 + Week 3 imports OK!')
 "
 ```
 
@@ -36,7 +38,7 @@ print('All Week 1 + Week 2 imports OK!')
 
 ## Session Summary
 
-**WEEK 1 + WEEK 2 ARE 100% COMPLETE. Git status is clean.**
+**WEEK 1 + WEEK 2 + WEEK 3 ARE 100% COMPLETE. Git status is clean.**
 
 ### Week 1 Tasks - ALL COMPLETE ✅
 
@@ -58,6 +60,15 @@ print('All Week 1 + Week 2 imports OK!')
 | 2.2 | WER Calculator (jiwer) | ✅ |
 | 2.3 | GenAI Transcription Evaluator | ✅ |
 | 2.4 | Transcription Benchmark Runner | ✅ |
+
+### Week 3 Tasks - ALL COMPLETE ✅
+
+| Task | Description | Status |
+|------|-------------|--------|
+| 3.1 | Sandboxed Pyannote 4.0 Engine | ✅ |
+| 3.2 | Speaker Count Evaluator | ✅ |
+| 3.3 | GenAI Boundary Evaluator | ✅ |
+| 3.4 | Diarization Benchmark Runner | ✅ |
 
 ---
 
@@ -103,6 +114,13 @@ def unload_model(self) -> None:
 - Require >60% agreement for reliable result
 - Uses `response_format={"type": "json_object"}` for structured output
 
+### 5. Pyannote 4.0 API Changes (Week 3)
+- Parameter: `use_auth_token` → `token`
+- New model: `pyannote/speaker-diarization-community-1`
+- New feature: `exclusive_speaker_diarization` (cleaner, non-overlapping segments)
+- Direct import: `from pyannote.audio import Pipeline` (not WhisperX wrapper)
+- See: `docs/PYANNOTE_4_MIGRATION_NOTES.md` for full API changes
+
 ---
 
 ## Files Created/Modified This Session
@@ -111,7 +129,7 @@ def unload_model(self) -> None:
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `backend/benchmarking/__init__.py` | 52 | Package exports (Week 1+2 only) |
+| `backend/benchmarking/__init__.py` | 63 | Package exports (Week 1+2+3) |
 | `backend/benchmarking/model_detector.py` | 376 | HuggingFace/PyPI version checking |
 | `backend/benchmarking/corpus_manager.py` | 537 | Dataset/conversation selection |
 | `backend/benchmarking/state_manager.py` | 121 | Benchmark state persistence |
@@ -119,7 +137,7 @@ def unload_model(self) -> None:
 | `backend/benchmarking/engines/production_transcription.py` | 135 | Production Whisper wrapper |
 | `backend/benchmarking/engines/production_diarization.py` | 198 | Production pyannote wrapper |
 
-### Week 2 Files (NEW)
+### Week 2 Files
 
 | File | Lines | Purpose |
 |------|-------|---------|
@@ -128,14 +146,27 @@ def unload_model(self) -> None:
 | `backend/benchmarking/engines/whisper_v3_turbo_engine.py` | 20 | large-v3-turbo sandbox |
 | `backend/benchmarking/engines/whisper_distil_engine.py` | 20 | distil-large-v3 sandbox |
 | `backend/benchmarking/transcription_benchmark.py` | 395 | WER calc + benchmark runner |
-| `backend/benchmarking/genai_evaluator.py` | 374 | GPT-4o comparative evaluation |
+| `backend/benchmarking/genai_evaluator.py` | 380 | GPT-4o comparative evaluation |
 
-### Placeholder Files (Week 3-4)
+### Week 3 Files (NEW)
+
+| File | Lines | Purpose |
+|------|-------|---------|
+| `backend/benchmarking/engines/pyannote4_engine.py` | 240 | Pyannote 4.0 sandbox engine |
+| `backend/benchmarking/diarization_benchmark.py` | 429 | Speaker count + diarization runner |
+
+### Prompt Templates
+
+| File | Purpose |
+|------|---------|
+| `backend/benchmarking/prompts/transcription_compare.txt` | Transcription quality comparison |
+| `backend/benchmarking/prompts/diarization_evaluate.txt` | Diarization boundary evaluation |
+
+### Placeholder Files (Week 4)
 
 | File | Purpose | Status |
 |------|---------|--------|
-| `diarization_benchmark.py` | Speaker evaluation | Placeholder |
-| `results_reporter.py` | Console output | Placeholder |
+| `results_reporter.py` | Console output (rich) | Placeholder |
 | `migrator.py` | Migration handling | Placeholder |
 
 ---
@@ -143,6 +174,7 @@ def unload_model(self) -> None:
 ## Commits This Session
 
 ```
+1249a1d feat: Phase 14 Week 3 - sandboxed Pyannote 4.0 engine and diarization benchmarking
 71687f7 feat: Phase 14 Week 2 - sandboxed Whisper engines and WER benchmarking
 26dbb1f docs: update Session 10 handoff with Week 2 completion
 ```
@@ -156,34 +188,40 @@ de827a9 docs: update Session 10 handoff with Week 1 completion
 
 ---
 
-## Week 3 Implementation Plan (NEXT)
+## Week 4 Implementation Plan (NEXT)
 
-### Task 3.1: Sandboxed Pyannote 4.0 Engine (14 hours) - MOST COMPLEX
-**File:** `backend/benchmarking/engines/pyannote4_engine.py`
+### Task 4.1: Results Reporter (10 hours)
+**File:** `backend/benchmarking/results_reporter.py`
 
-Key challenges:
-1. pyannote 4.0 has breaking API changes from 3.4.0
-2. Parameter: `use_auth_token` → `token`
-3. New model: `pyannote/speaker-diarization-community-1`
-4. Requires torchcodec dependency
-5. New feature: `output.exclusive_speaker_diarization` (cleaner boundaries)
+Features:
+- Beautiful console output using `rich` library
+- Summary tables for transcription and diarization
+- JSON export for detailed results
+- Natural language recommendation
+- Clear indication of SIMPLE vs COMPLEX migrations
 
-See: `docs/PYANNOTE_4_MIGRATION_NOTES.md` for full API changes.
+### Task 4.2: Migration System (10 hours)
+**File:** `backend/benchmarking/migrator.py`
 
-### Task 3.2: Speaker Count Evaluator (6 hours)
-- Compare detected vs ground truth speaker count
-- Track exact matches, over/under detection
-- Add to `diarization_benchmark.py`
+Two migration paths:
+- **SimpleMigrator**: Config-only changes (e.g., WHISPER_MODEL_SIZE in .env)
+- **ComplexMigrationReporter**: Report only for code changes (e.g., pyannote 3.4→4.0)
 
-### Task 3.3: GenAI Boundary Evaluator (10 hours)
-- Extend `genai_evaluator.py`
-- Use `prompts/diarization_evaluate.txt`
-- Evaluate boundary naturalness on 1-10 scale
+### Task 4.3: CLI Entry Point (10 hours)
+**File:** `backend/scripts/benchmark_models.py`
 
-### Task 3.4: Diarization Benchmark Runner (8 hours)
-- Same pattern as TranscriptionBenchmark
-- Load one engine at a time, unload to free VRAM
-- Save state after each sample
+CLI commands:
+```bash
+python scripts/benchmark_models.py --check-updates
+python scripts/benchmark_models.py --run
+python scripts/benchmark_models.py --resume
+python scripts/benchmark_models.py --run --quick
+python scripts/benchmark_models.py --show-results
+```
+
+### Task 4.4: Configuration & Documentation (6 hours)
+- Add benchmark config to `backend/config.py`
+- Create `docs/BENCHMARKING.md` user guide
 
 ---
 
@@ -195,7 +233,7 @@ pip install jiwer>=3.1.0  # WER calculation
 
 # Already installed
 huggingface_hub>=0.20.0   # Model version checking
-rich>=13.0.0              # CLI formatting (future)
+rich>=13.0.0              # CLI formatting (Week 4)
 openai                    # For GenAI evaluation
 ```
 
@@ -205,7 +243,7 @@ openai                    # For GenAI evaluation
 
 1. **jiwer version**: Plan said 4.0.0, but latest is 3.1.0. Works fine.
 
-2. **GPT-5 not available**: Using gpt-4o as default evaluator model.
+2. **GPT-5 not available**: Using gpt-4o as default evaluator.
 
 3. **Database location**: `/home/ionut/16-transcripter/transcriber-main.db` (project root, NOT backend/)
 
@@ -216,27 +254,31 @@ openai                    # For GenAI evaluation
 
 5. **Import pattern**: ALL imports must use `backend.*` prefix
 
+6. **Pyannote 4.0**: community-1 model may not be available yet (fallback to 3.1 model)
+
 ---
 
 ## Test Verification
 
 ```bash
-# Quick verification that Week 2 works
+# Quick verification that Week 3 works
 python -c "
 import sys
 sys.path.insert(0, '/home/ionut/16-transcripter')
 from dotenv import load_dotenv
 load_dotenv('backend/.env')
 
-# Test WER
-from backend.benchmarking import TranscriptionBenchmark
-benchmark = TranscriptionBenchmark()
-result = benchmark.calculate_wer('hello world', 'hello word')
-print(f'WER: {result.wer:.2%}')
+# Test DiarizationBenchmark
+from backend.benchmarking import DiarizationBenchmark
+benchmark = DiarizationBenchmark()
 
-# Test engines
-from backend.benchmarking.engines import WhisperV3TurboEngine
-engine = WhisperV3TurboEngine()
+# Test speaker count evaluation
+result = benchmark.evaluate_speaker_count(3, 3)
+print(f'Speaker count: correct={result.correct}')
+
+# Test Pyannote4Engine
+from backend.benchmarking.engines import Pyannote4Engine
+engine = Pyannote4Engine()
 print(f'Engine: {engine.name}')
 "
 ```
@@ -251,11 +293,11 @@ Complete Phase 14 plan: `/home/ionut/.claude/plans/glowing-singing-tulip.md`
 
 ## Current State
 
-**Status:** Week 2 COMPLETE. No partial work. Git clean.
+**Status:** Week 3 COMPLETE. No partial work. Git clean.
 
-**Next action:** Start Week 3, Task 3.1 (Sandboxed Pyannote 4.0 Engine)
+**Next action:** Start Week 4, Task 4.1 (Results Reporter with rich library)
 
 ---
 
-**Last Updated:** 2025-11-30 (Week 2 complete)
-**Next Phase:** Week 3 - Sandboxed Diarization Engine & Benchmarking
+**Last Updated:** 2025-11-30 (Week 3 complete)
+**Next Phase:** Week 4 - Results Reporter, Migration System & CLI
