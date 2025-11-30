@@ -1,9 +1,9 @@
-# Session 10 Handoff: Phase 14 Week 2 Complete
+# Session 10 Handoff: Phase 14 Weeks 1-2 Complete
 
 **Date:** 2025-11-30
 **Session Focus:** Phase 14 Week 1 & Week 2 Implementation Complete
 **Git Status:** Clean (all changes committed)
-**Last Commit:** `71687f7` - feat: Phase 14 Week 2 - sandboxed Whisper engines and WER benchmarking
+**Last Commit:** `26dbb1f` - docs: update Session 10 handoff with Week 2 completion
 
 ---
 
@@ -13,7 +13,7 @@
 cd /home/ionut/16-transcripter
 source backend/venv/bin/activate
 
-# Verify Week 2 modules work
+# Verify all Week 1 + Week 2 modules work
 python -c "
 import sys
 sys.path.insert(0, '/home/ionut/16-transcripter')
@@ -22,7 +22,12 @@ load_dotenv('backend/.env')
 
 from backend.benchmarking import ModelDetector, CorpusManager, StateManager
 from backend.benchmarking import TranscriptionBenchmark, GenAIEvaluator
-from backend.benchmarking.engines import WhisperV3Engine, WhisperV3TurboEngine, WhisperDistilEngine
+from backend.benchmarking.engines import (
+    ProductionTranscriptionEngine,
+    WhisperV3Engine,
+    WhisperV3TurboEngine,
+    WhisperDistilEngine,
+)
 print('All Week 1 + Week 2 imports OK!')
 "
 ```
@@ -31,7 +36,7 @@ print('All Week 1 + Week 2 imports OK!')
 
 ## Session Summary
 
-This session completed ALL Week 1 and Week 2 tasks for Phase 14: Model Benchmarking & Evaluation System.
+**WEEK 1 + WEEK 2 ARE 100% COMPLETE. Git status is clean.**
 
 ### Week 1 Tasks - ALL COMPLETE ✅
 
@@ -50,217 +55,191 @@ This session completed ALL Week 1 and Week 2 tasks for Phase 14: Model Benchmark
 | Task | Description | Status |
 |------|-------------|--------|
 | 2.1 | Sandboxed Whisper Engine Implementations | ✅ |
-| 2.2 | WER Calculator | ✅ |
+| 2.2 | WER Calculator (jiwer) | ✅ |
 | 2.3 | GenAI Transcription Evaluator | ✅ |
 | 2.4 | Transcription Benchmark Runner | ✅ |
 
 ---
 
-## Critical Technical Decisions
+## Critical Technical Decisions (MUST REMEMBER)
 
-### 1. Import Path Standardization (IMPORTANT)
-All benchmarking modules MUST use `backend.*` import prefix:
+### 1. Import Path Standardization
+ALL benchmarking modules MUST use `backend.*` import prefix:
 ```python
 # CORRECT:
 from backend.benchmarking.engines.base import TranscriptionEngine
 from backend.config import settings
-from backend.database import SessionLocal
 
 # WRONG (will fail):
 from benchmarking.engines.base import TranscriptionEngine
-from config import settings
 ```
 
 ### 2. Sandboxed vs Production Engines
 
-**Production Wrappers** (`ProductionTranscriptionEngine`, `ProductionDiarizationEngine`):
-- Use shared production models
-- Do NOT unload models (production continues running)
-- Mark as inactive only when done
-
-**Sandboxed Engines** (`WhisperV3Engine`, etc.):
-- Load their OWN model instances
-- MUST unload after benchmark to free VRAM
-- Each is self-contained and removable
+| Type | Load Own Model | Unload Model | Shared with Production |
+|------|----------------|--------------|------------------------|
+| **Production Wrapper** | NO | NO (mark inactive only) | YES |
+| **Sandboxed Engine** | YES | YES (free VRAM) | NO |
 
 ```python
-# Sandboxed engine pattern
-class WhisperV3Engine(WhisperBaseEngine):
-    MODEL_NAME = "large-v3"
+# Sandboxed engines MUST free VRAM
+def unload_model(self) -> None:
+    del self._model
+    torch.cuda.empty_cache()
 
-    def unload_model(self) -> None:
-        del self._model
-        torch.cuda.empty_cache()  # Free VRAM!
+# Production wrappers MUST NOT unload
+def unload_model(self) -> None:
+    self._is_loaded = False  # Just mark inactive
 ```
 
-### 3. WER Calculation with jiwer
-```python
-# Normalization before comparison
-- Lowercase
-- Remove punctuation (keep apostrophes in contractions)
-- Normalize whitespace
+### 3. WER Calculation
+- Uses jiwer 3.1.0 (not 4.0.0 as planned - 3.1.0 is latest)
+- Normalize before comparison: lowercase, remove punctuation, normalize whitespace
+- Keep apostrophes in contractions
 
-# Metrics returned
-- WER (Word Error Rate)
-- MER (Match Error Rate)
-- WIL (Word Information Lost)
-- S/I/D counts (substitutions, insertions, deletions)
-```
-
-### 4. GenAI Evaluation Agreement
-```python
-# Run 3 evaluations per comparison
-# Require >60% agreement for reliable result
-evaluations_per_comparison = 3
-agreement_threshold = 0.6
-```
+### 4. GenAI Evaluation
+- Default model: gpt-4o (not gpt-5 which isn't available)
+- Run 3 evaluations per comparison
+- Require >60% agreement for reliable result
+- Uses `response_format={"type": "json_object"}` for structured output
 
 ---
 
-## File Summary
+## Files Created/Modified This Session
 
-### Week 1 Files (Complete)
+### Week 1 Files
 
-| File | Purpose | Lines |
-|------|---------|-------|
-| `backend/benchmarking/__init__.py` | Package exports | 52 |
-| `backend/benchmarking/model_detector.py` | HuggingFace/PyPI checking | 376 |
-| `backend/benchmarking/corpus_manager.py` | Dataset/conversation selection | 537 |
-| `backend/benchmarking/state_manager.py` | Save/resume state | 121 |
-| `backend/benchmarking/engines/base.py` | Abstract base classes | 177 |
-| `backend/benchmarking/engines/production_transcription.py` | Production wrapper | 135 |
-| `backend/benchmarking/engines/production_diarization.py` | Production wrapper | 198 |
-| `backend/benchmarking/prompts/transcription_compare.txt` | GenAI prompt | 27 |
-| `backend/benchmarking/prompts/diarization_evaluate.txt` | GenAI prompt | 38 |
+| File | Lines | Purpose |
+|------|-------|---------|
+| `backend/benchmarking/__init__.py` | 52 | Package exports (Week 1+2 only) |
+| `backend/benchmarking/model_detector.py` | 376 | HuggingFace/PyPI version checking |
+| `backend/benchmarking/corpus_manager.py` | 537 | Dataset/conversation selection |
+| `backend/benchmarking/state_manager.py` | 121 | Benchmark state persistence |
+| `backend/benchmarking/engines/base.py` | 177 | TranscriptionEngine, DiarizationEngine ABCs |
+| `backend/benchmarking/engines/production_transcription.py` | 135 | Production Whisper wrapper |
+| `backend/benchmarking/engines/production_diarization.py` | 198 | Production pyannote wrapper |
 
-### Week 2 Files (Complete)
+### Week 2 Files (NEW)
 
-| File | Purpose | Lines |
-|------|---------|-------|
-| `backend/benchmarking/engines/whisper_base.py` | Base class for sandboxed Whisper | ~140 |
-| `backend/benchmarking/engines/whisper_v3_engine.py` | large-v3 sandbox | ~20 |
-| `backend/benchmarking/engines/whisper_v3_turbo_engine.py` | large-v3-turbo sandbox | ~20 |
-| `backend/benchmarking/engines/whisper_distil_engine.py` | distil-large-v3 sandbox | ~20 |
-| `backend/benchmarking/transcription_benchmark.py` | WER + benchmark runner | 395 |
-| `backend/benchmarking/genai_evaluator.py` | GPT-4o comparative evaluation | 374 |
+| File | Lines | Purpose |
+|------|-------|---------|
+| `backend/benchmarking/engines/whisper_base.py` | 140 | Base class for sandboxed Whisper |
+| `backend/benchmarking/engines/whisper_v3_engine.py` | 20 | large-v3 sandbox |
+| `backend/benchmarking/engines/whisper_v3_turbo_engine.py` | 20 | large-v3-turbo sandbox |
+| `backend/benchmarking/engines/whisper_distil_engine.py` | 20 | distil-large-v3 sandbox |
+| `backend/benchmarking/transcription_benchmark.py` | 395 | WER calc + benchmark runner |
+| `backend/benchmarking/genai_evaluator.py` | 374 | GPT-4o comparative evaluation |
 
 ### Placeholder Files (Week 3-4)
 
-| File | Week | Purpose |
-|------|------|---------|
-| `diarization_benchmark.py` | 3 | Speaker evaluation |
-| `results_reporter.py` | 4 | Console output |
-| `migrator.py` | 4 | Migration handling |
+| File | Purpose | Status |
+|------|---------|--------|
+| `diarization_benchmark.py` | Speaker evaluation | Placeholder |
+| `results_reporter.py` | Console output | Placeholder |
+| `migrator.py` | Migration handling | Placeholder |
 
 ---
 
-## Test Results
+## Commits This Session
 
-### WER Calculator
 ```
-WER Test: 14.29% (substitutions=1, deletions=0, insertions=0)
-Normalize: "Hello, World! How are you?" -> "hello world how are you"
+71687f7 feat: Phase 14 Week 2 - sandboxed Whisper engines and WER benchmarking
+26dbb1f docs: update Session 10 handoff with Week 2 completion
 ```
 
-### Engine Instantiation
+Previous session commits:
 ```
-Engine Names:
-  - production-whisper-large-v2 (sandboxed=False)
-  - whisper-large-v3 (sandboxed=True)
-  - whisper-large-v3-turbo (sandboxed=True)
-  - whisper-distil-large-v3 (sandboxed=True)
+de827a9 docs: update Session 10 handoff with Week 1 completion
+40d6731 feat: Phase 14 Week 1 complete - model detector and corpus manager
+15e23a2 feat: Phase 14 Week 1 - benchmarking package structure
 ```
 
 ---
 
-## Week 3 Implementation Plan
+## Week 3 Implementation Plan (NEXT)
 
-### Task 3.1: Sandboxed Pyannote 4.0 Engine (14 hours)
+### Task 3.1: Sandboxed Pyannote 4.0 Engine (14 hours) - MOST COMPLEX
 **File:** `backend/benchmarking/engines/pyannote4_engine.py`
 
-Most complex sandboxed implementation:
-1. Install pyannote.audio 4.0 (may need careful dep management)
-2. Implement DiarizationEngine interface
-3. Document ALL API differences from 3.4.0
-4. Handle torchcodec dependency
-5. Use `output.exclusive_speaker_diarization` for cleaner boundaries
+Key challenges:
+1. pyannote 4.0 has breaking API changes from 3.4.0
+2. Parameter: `use_auth_token` → `token`
+3. New model: `pyannote/speaker-diarization-community-1`
+4. Requires torchcodec dependency
+5. New feature: `output.exclusive_speaker_diarization` (cleaner boundaries)
+
+See: `docs/PYANNOTE_4_MIGRATION_NOTES.md` for full API changes.
 
 ### Task 3.2: Speaker Count Evaluator (6 hours)
 - Compare detected vs ground truth speaker count
 - Track exact matches, over/under detection
+- Add to `diarization_benchmark.py`
 
 ### Task 3.3: GenAI Boundary Evaluator (10 hours)
-- Extend genai_evaluator.py for diarization
-- Use diarization_evaluate.txt prompt
+- Extend `genai_evaluator.py`
+- Use `prompts/diarization_evaluate.txt`
 - Evaluate boundary naturalness on 1-10 scale
 
 ### Task 3.4: Diarization Benchmark Runner (8 hours)
-- Similar pattern to transcription benchmark
+- Same pattern as TranscriptionBenchmark
 - Load one engine at a time, unload to free VRAM
 - Save state after each sample
 
 ---
 
-## Dependencies Added
+## Dependencies
 
 ```bash
-# Week 2
-pip install jiwer>=3.1.0  # WER calculation (latest is 3.1.0)
-```
+# Installed this session
+pip install jiwer>=3.1.0  # WER calculation
 
----
-
-## Key Code Patterns
-
-### Running Tests
-```bash
-cd /home/ionut/16-transcripter
-source backend/venv/bin/activate
-
-python -c "
-import sys
-sys.path.insert(0, '/home/ionut/16-transcripter')
-from dotenv import load_dotenv
-load_dotenv('backend/.env')
-
-from backend.benchmarking import TranscriptionBenchmark
-benchmark = TranscriptionBenchmark()
-result = benchmark.calculate_wer('hello world', 'hello word')
-print(f'WER: {result.wer:.2%}')
-"
-```
-
-### Running Benchmark (Example)
-```python
-from backend.benchmarking import TranscriptionBenchmark
-from backend.benchmarking.engines import ProductionTranscriptionEngine, WhisperV3TurboEngine
-
-benchmark = TranscriptionBenchmark()
-engines = [ProductionTranscriptionEngine(), WhisperV3TurboEngine()]
-samples = corpus_manager.select_diverse_conversations(5)
-
-# Run all benchmarks (loads one engine at a time, unloads to free VRAM)
-results = benchmark.run_all_benchmarks(engines, samples)
-
-# Aggregate and display
-aggregated = benchmark.aggregate_results(results)
-print(benchmark.format_comparison_table(aggregated))
+# Already installed
+huggingface_hub>=0.20.0   # Model version checking
+rich>=13.0.0              # CLI formatting (future)
+openai                    # For GenAI evaluation
 ```
 
 ---
 
 ## Known Issues / Gotchas
 
-1. **jiwer version**: Latest is 3.1.0, not 4.0.0 as specified in plan. Works fine.
+1. **jiwer version**: Plan said 4.0.0, but latest is 3.1.0. Works fine.
 
-2. **GPT-5 not available**: Using gpt-4o as default evaluator model instead.
+2. **GPT-5 not available**: Using gpt-4o as default evaluator model.
 
-3. **Database Path**: Still at `/home/ionut/16-transcripter/transcriber-main.db` (project root).
+3. **Database location**: `/home/ionut/16-transcripter/transcriber-main.db` (project root, NOT backend/)
 
-4. **CUDA**: Run with `LD_LIBRARY_PATH` set for WhisperX GPU support:
+4. **CUDA**: Run with LD_LIBRARY_PATH for WhisperX:
    ```bash
    LD_LIBRARY_PATH=/home/ionut/16-transcripter/backend/venv/lib/python3.12/site-packages/nvidia/cudnn/lib:$LD_LIBRARY_PATH
    ```
+
+5. **Import pattern**: ALL imports must use `backend.*` prefix
+
+---
+
+## Test Verification
+
+```bash
+# Quick verification that Week 2 works
+python -c "
+import sys
+sys.path.insert(0, '/home/ionut/16-transcripter')
+from dotenv import load_dotenv
+load_dotenv('backend/.env')
+
+# Test WER
+from backend.benchmarking import TranscriptionBenchmark
+benchmark = TranscriptionBenchmark()
+result = benchmark.calculate_wer('hello world', 'hello word')
+print(f'WER: {result.wer:.2%}')
+
+# Test engines
+from backend.benchmarking.engines import WhisperV3TurboEngine
+engine = WhisperV3TurboEngine()
+print(f'Engine: {engine.name}')
+"
+```
 
 ---
 
@@ -268,41 +247,13 @@ print(benchmark.format_comparison_table(aggregated))
 
 Complete Phase 14 plan: `/home/ionut/.claude/plans/glowing-singing-tulip.md`
 
-Contains:
-- Full 4-week implementation plan
-- Architecture diagrams
-- All requirements and decisions
-- Risk mitigations
-- Success criteria
-
 ---
 
-## Commits This Session
+## Current State
 
-1. `de827a9` - docs: update Session 10 handoff with Week 1 completion
-2. `71687f7` - feat: Phase 14 Week 2 - sandboxed Whisper engines and WER benchmarking
-
----
-
-## What Was Being Worked On
-
-**Status:** Week 2 COMPLETE. No partial work.
+**Status:** Week 2 COMPLETE. No partial work. Git clean.
 
 **Next action:** Start Week 3, Task 3.1 (Sandboxed Pyannote 4.0 Engine)
-
-**No uncommitted changes.** All work is committed.
-
----
-
-## Pyannote 4.0 Migration Notes
-
-Key breaking changes documented in `docs/PYANNOTE_4_MIGRATION_NOTES.md`:
-
-1. `use_auth_token` → `token` parameter
-2. Model: `pyannote/speaker-diarization-community-1`
-3. Audio backends: sox/soundfile removed, ffmpeg only
-4. New: `output.exclusive_speaker_diarization` (cleaner boundaries)
-5. VBx clustering instead of agglomerative
 
 ---
 
