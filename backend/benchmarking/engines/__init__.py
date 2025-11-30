@@ -19,10 +19,20 @@ from backend.benchmarking.engines.base import (
     TranscriptionResult,
     DiarizationResult,
 )
+from backend.benchmarking.engines.production_transcription import (
+    ProductionTranscriptionEngine,
+)
+from backend.benchmarking.engines.production_diarization import (
+    ProductionDiarizationEngine,
+)
 
 __all__ = [
+    # Base classes
     "TranscriptionEngine",
     "DiarizationEngine",
     "TranscriptionResult",
     "DiarizationResult",
+    # Production wrappers
+    "ProductionTranscriptionEngine",
+    "ProductionDiarizationEngine",
 ]
