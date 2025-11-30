@@ -26,6 +26,12 @@ from backend.benchmarking.engines.production_diarization import (
     ProductionDiarizationEngine,
 )
 
+# Sandboxed transcription candidates
+from backend.benchmarking.engines.whisper_base import WhisperBaseEngine
+from backend.benchmarking.engines.whisper_v3_engine import WhisperV3Engine
+from backend.benchmarking.engines.whisper_v3_turbo_engine import WhisperV3TurboEngine
+from backend.benchmarking.engines.whisper_distil_engine import WhisperDistilEngine
+
 __all__ = [
     # Base classes
     "TranscriptionEngine",
@@ -35,4 +41,9 @@ __all__ = [
     # Production wrappers
     "ProductionTranscriptionEngine",
     "ProductionDiarizationEngine",
+    # Sandboxed transcription candidates
+    "WhisperBaseEngine",
+    "WhisperV3Engine",
+    "WhisperV3TurboEngine",
+    "WhisperDistilEngine",
 ]

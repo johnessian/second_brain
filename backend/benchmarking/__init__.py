@@ -13,25 +13,40 @@ Usage:
     python scripts/benchmark_models.py --resume
 """
 
+# Week 1 modules (complete)
 from backend.benchmarking.model_detector import ModelDetector
 from backend.benchmarking.corpus_manager import CorpusManager
 from backend.benchmarking.state_manager import StateManager
-from backend.benchmarking.transcription_benchmark import TranscriptionBenchmark
-from backend.benchmarking.diarization_benchmark import DiarizationBenchmark
-from backend.benchmarking.genai_evaluator import GenAIEvaluator
-from backend.benchmarking.results_reporter import ResultsReporter
-from backend.benchmarking.migrator import SimpleMigrator, ComplexMigrationReporter
+
+# Week 2 modules (complete)
+from backend.benchmarking.transcription_benchmark import (
+    TranscriptionBenchmark,
+    TranscriptionBenchmarkResult,
+    WERResult,
+)
+from backend.benchmarking.genai_evaluator import (
+    GenAIEvaluator,
+    EvaluationResult,
+    DiarizationEvaluationResult,
+)
+
+# Week 3+ modules (placeholders - will raise NotImplementedError)
+# from backend.benchmarking.diarization_benchmark import DiarizationBenchmark
+# from backend.benchmarking.results_reporter import ResultsReporter
+# from backend.benchmarking.migrator import SimpleMigrator, ComplexMigrationReporter
 
 __all__ = [
+    # Week 1
     "ModelDetector",
     "CorpusManager",
     "StateManager",
+    # Week 2
     "TranscriptionBenchmark",
-    "DiarizationBenchmark",
+    "TranscriptionBenchmarkResult",
+    "WERResult",
     "GenAIEvaluator",
-    "ResultsReporter",
-    "SimpleMigrator",
-    "ComplexMigrationReporter",
+    "EvaluationResult",
+    "DiarizationEvaluationResult",
 ]
 
 __version__ = "0.1.0"
