@@ -270,6 +270,303 @@ class SimpleMigrator:
         return None
 
 
+class ProductionMigrator(SimpleMigrator):
+    """Migrate production environment based on benchmark results.
+
+    Extends SimpleMigrator to handle package upgrades, not just config changes.
+    Phase 14.5 addition.
+    """
+
+    REQUIREMENTS_BACKUP_DIR = "benchmarking/backups/requirements"
+
+    def __init__(
+        self,
+        production_venv: Optional[Path] = None,
+        env_path: str = "backend/.env"
+    ):
+        """Initialize the production migrator.
+
+        Args:
+            production_venv: Path to production venv. Defaults to backend/venv.
+            env_path: Path to .env file.
+        """
+        super().__init__(env_path=env_path)
+        self.production_venv = Path(production_venv or "backend/venv")
+        self.requirements_backup_dir = Path(self.REQUIREMENTS_BACKUP_DIR)
+        self.requirements_backup_dir.mkdir(parents=True, exist_ok=True)
+
+    def get_production_pip(self) -> Path:
+        """Get path to pip in production venv."""
+        return self.production_venv / "bin" / "pip"
+
+    def backup_requirements(self) -> str:
+        """Create backup of current requirements.
+
+        Returns:
+            Path to backup file.
+        """
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_path = self.requirements_backup_dir / f"requirements_backup_{timestamp}.txt"
+
+        pip_path = self.get_production_pip()
+
+        import subprocess
+        result = subprocess.run(
+            [str(pip_path), "freeze"],
+            capture_output=True,
+            text=True,
+            timeout=120
+        )
+
+        if result.returncode != 0:
+            raise RuntimeError(f"Failed to capture requirements: {result.stderr}")
+
+        backup_path.write_text(result.stdout)
+        logger.info(f"Created requirements backup at {backup_path}")
+        return str(backup_path)
+
+    def migrate_component(
+        self,
+        component: str,
+        target_version: str,
+        comparison_result: Optional[Dict[str, Any]] = None
+    ) -> MigrationResult:
+        """Upgrade component in production venv.
+
+        Steps:
+        1. Backup current requirements
+        2. pip install --upgrade <component>>=<version>
+        3. Verify installation
+        4. Run sanity check
+        5. Rollback on failure
+
+        Args:
+            component: Package name (e.g., "pyannote.audio").
+            target_version: Version to upgrade to.
+            comparison_result: Optional benchmark comparison data.
+
+        Returns:
+            MigrationResult with status and details.
+        """
+        import subprocess
+
+        pip_path = self.get_production_pip()
+
+        # Validate pip exists
+        if not pip_path.exists():
+            return MigrationResult(
+                status=MigrationStatus.FAILED,
+                message=f"Production pip not found: {pip_path}"
+            )
+
+        try:
+            # Step 1: Backup requirements
+            backup_path = self.backup_requirements()
+            self.console.print(f"[dim]Created backup: {backup_path}[/dim]")
+
+            # Step 2: Get current version for rollback
+            current_version = self._get_package_version(component)
+            self.console.print(f"[dim]Current version: {component} {current_version or 'unknown'}[/dim]")
+
+            # Step 3: Upgrade the component
+            upgrade_spec = f"{component}>={target_version}"
+            self.console.print(f"[cyan]Upgrading: {upgrade_spec}[/cyan]")
+
+            result = subprocess.run(
+                [str(pip_path), "install", "--upgrade", upgrade_spec],
+                capture_output=True,
+                text=True,
+                timeout=600  # 10 minutes
+            )
+
+            if result.returncode != 0:
+                logger.error(f"pip upgrade failed: {result.stderr}")
+                return MigrationResult(
+                    status=MigrationStatus.FAILED,
+                    message=f"pip upgrade failed: {result.stderr[:200]}",
+                    backup_path=backup_path
+                )
+
+            # Step 4: Verify installation
+            new_version = self._get_package_version(component)
+            if not self._verify_migration(component, target_version, new_version):
+                # Rollback
+                self._rollback_component(component, current_version, backup_path)
+                return MigrationResult(
+                    status=MigrationStatus.ROLLED_BACK,
+                    message=f"Version verification failed. Expected >={target_version}, got {new_version}",
+                    backup_path=backup_path
+                )
+
+            # Step 5: Run sanity check (import test)
+            if not self._sanity_check(component):
+                self._rollback_component(component, current_version, backup_path)
+                return MigrationResult(
+                    status=MigrationStatus.ROLLED_BACK,
+                    message="Sanity check failed after upgrade. Rolled back.",
+                    backup_path=backup_path
+                )
+
+            changes = [f"{component}: {current_version or 'unknown'} -> {new_version}"]
+
+            return MigrationResult(
+                status=MigrationStatus.SUCCESS,
+                message=f"Successfully upgraded {component} to {new_version}",
+                backup_path=backup_path,
+                changes_made=changes
+            )
+
+        except subprocess.TimeoutExpired:
+            return MigrationResult(
+                status=MigrationStatus.FAILED,
+                message="Migration timed out",
+                backup_path=backup_path if 'backup_path' in locals() else None
+            )
+
+        except Exception as e:
+            logger.exception(f"Migration failed: {e}")
+            return MigrationResult(
+                status=MigrationStatus.FAILED,
+                message=str(e),
+                backup_path=backup_path if 'backup_path' in locals() else None
+            )
+
+    def _get_package_version(self, package: str) -> Optional[str]:
+        """Get installed version of a package.
+
+        Args:
+            package: Package name.
+
+        Returns:
+            Version string or None if not installed.
+        """
+        import subprocess
+
+        pip_path = self.get_production_pip()
+
+        try:
+            result = subprocess.run(
+                [str(pip_path), "show", package],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            if result.returncode == 0:
+                for line in result.stdout.splitlines():
+                    if line.startswith("Version:"):
+                        return line.split(":", 1)[1].strip()
+        except Exception as e:
+            logger.debug(f"Could not get version of {package}: {e}")
+
+        return None
+
+    def _verify_migration(
+        self,
+        package: str,
+        min_version: str,
+        actual_version: Optional[str]
+    ) -> bool:
+        """Verify migration succeeded.
+
+        Args:
+            package: Package name.
+            min_version: Minimum expected version.
+            actual_version: Actual installed version.
+
+        Returns:
+            True if migration is valid.
+        """
+        if not actual_version:
+            return False
+
+        # Simple version comparison (could be improved with packaging.version)
+        try:
+            from packaging import version
+            return version.parse(actual_version) >= version.parse(min_version)
+        except ImportError:
+            # Fallback: just check if version string looks valid
+            return actual_version != ""
+
+    def _sanity_check(self, package: str) -> bool:
+        """Run basic import test to verify package works.
+
+        Args:
+            package: Package name.
+
+        Returns:
+            True if sanity check passes.
+        """
+        import subprocess
+
+        python_path = self.production_venv / "bin" / "python"
+
+        # Build import statement based on package
+        import_name = package.replace(".", "_").replace("-", "_")
+        if package == "pyannote.audio":
+            import_name = "pyannote.audio"
+
+        try:
+            result = subprocess.run(
+                [str(python_path), "-c", f"import {import_name}; print('OK')"],
+                capture_output=True,
+                text=True,
+                timeout=60
+            )
+            return result.returncode == 0 and "OK" in result.stdout
+        except Exception as e:
+            logger.warning(f"Sanity check failed: {e}")
+            return False
+
+    def _rollback_component(
+        self,
+        package: str,
+        previous_version: Optional[str],
+        backup_path: str
+    ) -> bool:
+        """Rollback to previous version.
+
+        Args:
+            package: Package name.
+            previous_version: Version to rollback to.
+            backup_path: Path to requirements backup.
+
+        Returns:
+            True if rollback successful.
+        """
+        import subprocess
+
+        pip_path = self.get_production_pip()
+
+        if previous_version:
+            # Try to reinstall specific version
+            try:
+                result = subprocess.run(
+                    [str(pip_path), "install", f"{package}=={previous_version}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=600
+                )
+                if result.returncode == 0:
+                    logger.info(f"Rolled back {package} to {previous_version}")
+                    return True
+            except Exception as e:
+                logger.warning(f"Version-specific rollback failed: {e}")
+
+        # Fallback: reinstall from backup
+        logger.info(f"Attempting full rollback from {backup_path}")
+        try:
+            result = subprocess.run(
+                [str(pip_path), "install", "-r", backup_path],
+                capture_output=True,
+                text=True,
+                timeout=1800  # 30 minutes
+            )
+            return result.returncode == 0
+        except Exception as e:
+            logger.error(f"Full rollback failed: {e}")
+            return False
+
+
 class ComplexMigrationReporter:
     """Generates migration guide for complex changes.
 

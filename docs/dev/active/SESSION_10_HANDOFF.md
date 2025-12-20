@@ -1,205 +1,225 @@
-# Session 10 Handoff: Phase 14 COMPLETE
+# Session 10 Handoff: Phase 14.5 COMPLETE - Isolated Upgrade Testing
 
-**Date:** 2025-11-30
-**Session Focus:** Phase 14 Weeks 3-4 Implementation (Weeks 1-2 were previous session)
-**Git Status:** Clean (all changes committed)
-**Last Commit:** `909267d` - docs: update Session 10 handoff with Phase 14 completion
-
----
-
-## CRITICAL: Phase 14 is 100% Complete
-
-**All 4 weeks implemented. No partial work. Git is clean.**
-
-The Model Benchmarking & Evaluation System is production-ready.
+**Date:** 2025-12-04
+**Session Focus:** Phase 14.5 Implementation - Isolated Environment Testing
+**Git Status:** UNCOMMITTED CHANGES (ready to commit)
+**Pyannote Status:** Still at 3.4.0 (upgrade test not completed due to dependency issues)
 
 ---
 
-## Quick Resume Commands
+## PHASE 14.5 IMPLEMENTATION STATUS
 
-```bash
-cd /home/ionut/16-transcripter
-source backend/venv/bin/activate
+### Implementation Complete ✅
 
-# Verify all Phase 14 modules work
-python -c "
-import sys
-sys.path.insert(0, '/home/ionut/16-transcripter')
-from dotenv import load_dotenv
-load_dotenv('backend/.env')
+All 8 implementation steps completed:
 
-from backend.benchmarking import (
-    ModelDetector, CorpusManager, StateManager,
-    TranscriptionBenchmark, GenAIEvaluator,
-    DiarizationBenchmark,
-    ResultsReporter, SimpleMigrator, ComplexMigrationReporter
-)
-from backend.benchmarking.engines import (
-    ProductionTranscriptionEngine, Pyannote4Engine,
-    WhisperV3Engine, WhisperV3TurboEngine, WhisperDistilEngine,
-)
-print('All Phase 14 imports OK!')
-"
+| Step | Component | Status |
+|------|-----------|--------|
+| 1 | IsolatedEnvironmentManager | ✅ COMPLETE |
+| 2 | CrossVenvBenchmarkRunner | ✅ COMPLETE |
+| 3 | BenchmarkComparator | ✅ COMPLETE |
+| 4 | --test-upgrade CLI mode | ✅ COMPLETE |
+| 5 | ProductionMigrator.migrate_component() | ✅ COMPLETE |
+| 6 | Delete separate diarization scripts | ✅ COMPLETE |
+| 7 | Logging to benchmarking/logs/ | ✅ COMPLETE |
+| 8 | End-to-end verification | ⚠️ PARTIAL (dependency issues) |
 
-# Test CLI
-python backend/scripts/benchmark_models.py --help
-```
+### Known Issues (Fixed But Not Fully Tested)
 
----
+**Issue 1: lhotse==1.31.0 not on PyPI**
+- Production has lhotse 1.31.0 (installed from git/source)
+- PyPI only has 1.30.3 and 1.31.1
+- **Fix**: Added fallback logic to relax version constraints
 
-## Session Summary: This Session's Work
+**Issue 2: PyTorch CUDA packages (torch==2.8.0+cu128)**
+- CUDA-specific versions not on standard PyPI
+- Need PyTorch's own package index
+- **Fix**:
+  - Strip `+cuXXX` suffix from versions
+  - Add `--extra-index-url https://download.pytorch.org/whl/cu128`
 
-### Work Completed This Session
-
-1. **Week 3 Implementation** (Tasks 3.1-3.4)
-   - Created `pyannote4_engine.py` - Sandboxed pyannote 4.0 with exclusive_speaker_diarization
-   - Completed `diarization_benchmark.py` - Speaker count evaluator + benchmark runner
-   - Extended `genai_evaluator.py` with ground_truth_speaker_count parameter
-   - Updated engines `__init__.py` to export Pyannote4Engine
-
-2. **Week 4 Implementation** (Tasks 4.1-4.4)
-   - Created `results_reporter.py` (715 lines) - Rich console output
-   - Created `migrator.py` (518 lines) - SimpleMigrator + ComplexMigrationReporter
-   - Created `scripts/benchmark_models.py` (350 lines) - Full CLI
-   - Added benchmark config to `config.py`
-   - Created `docs/BENCHMARKING.md` user guide
-
-### Key Technical Decisions Made This Session
-
-1. **Pyannote 4.0 API**: Uses `token=` instead of `use_auth_token=`
-2. **Exclusive Diarization**: Uses `output.exclusive_speaker_diarization` for cleaner boundaries
-3. **Migration Types**: SIMPLE (config-only, auto-apply) vs COMPLEX (code changes, guide only)
-4. **CLI Structure**: Mutually exclusive modes (--run, --resume, --check-updates, etc.)
-
----
-
-## All Commits This Session
-
-```
-909267d docs: update Session 10 handoff with Phase 14 completion
-1618386 feat: Phase 14 Week 4 - CLI, results reporter, and migration system
-c8634cc docs: update Session 10 handoff with Week 3 completion
-1249a1d feat: Phase 14 Week 3 - sandboxed Pyannote 4.0 engine and diarization benchmarking
-```
+**These fixes are implemented but a full test run was not completed.**
 
 ---
 
 ## Files Created/Modified
 
-### Week 3 Files Created
+### New Files (Phase 14.5)
+
 | File | Lines | Purpose |
 |------|-------|---------|
-| `backend/benchmarking/engines/pyannote4_engine.py` | 240 | Pyannote 4.0 sandbox |
-| `backend/benchmarking/diarization_benchmark.py` | 429 | Full implementation |
+| `backend/benchmarking/isolated_env_manager.py` | ~450 | Manages test venvs with production deps + upgraded component |
+| `backend/benchmarking/cross_venv_runner.py` | ~220 | Executes benchmarks via subprocess in different venvs |
+| `backend/benchmarking/benchmark_comparator.py` | ~350 | Compares benchmark results, generates recommendations |
+| `benchmark` | ~15 | Root wrapper script with CUDA LD_LIBRARY_PATH |
 
-### Week 4 Files Created
-| File | Lines | Purpose |
-|------|-------|---------|
-| `backend/benchmarking/results_reporter.py` | 715 | Rich console output |
-| `backend/benchmarking/migrator.py` | 518 | Migration system |
-| `backend/scripts/benchmark_models.py` | 350 | CLI entry point |
-| `docs/BENCHMARKING.md` | 300 | User documentation |
+### Modified Files
 
-### Files Modified
 | File | Changes |
 |------|---------|
-| `backend/benchmarking/__init__.py` | Added Week 3+4 exports |
-| `backend/benchmarking/engines/__init__.py` | Added Pyannote4Engine export |
-| `backend/benchmarking/genai_evaluator.py` | Added ground_truth_speaker_count param |
-| `backend/config.py` | Added BENCHMARK_* config settings |
+| `backend/scripts/benchmark_models.py` | Added `--test-upgrade`, `--list-components`, `test_upgrade()`, `_log_upgrade_test()` |
+| `backend/benchmarking/__init__.py` | Exports new Phase 14.5 modules, version 0.2.0 |
+| `backend/benchmarking/migrator.py` | Added `ProductionMigrator` class with `migrate_component()` |
+| `backend/benchmarking/state_manager.py` | Added missing methods from earlier session |
+
+### Deleted Files
+
+| File | Reason |
+|------|--------|
+| `benchmark-diarization` | User wanted single script |
+| `backend/scripts/benchmark_diarization.py` | Merged into main CLI |
 
 ---
 
-## CLI Reference (for Next Session)
+## Key Architectural Decisions
+
+### 1. Dependency Sanitization Strategy
+
+When capturing production versions via `pip freeze`:
+- **Git/local installs** (`package @ git+...`): Convert to package name only (no version)
+- **CUDA versions** (`torch==2.8.0+cu128`): Strip `+cuXXX` suffix
+- **Unavailable versions**: Retry with relaxed constraints (no version pin)
+
+### 2. PyTorch CUDA Index
+
+All pip installs in test venvs use:
+```bash
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128
+```
+
+### 3. Subprocess Execution for Benchmarks
+
+Benchmarks run via subprocess to:
+- Isolate venv environments properly
+- Pass correct LD_LIBRARY_PATH for CUDA
+- Capture results via state files
+
+---
+
+## CLI Commands Available
 
 ```bash
-# Check for model updates
-python backend/scripts/benchmark_models.py --check-updates
+# List available components
+./benchmark --list-components
 
-# Run benchmark
-python backend/scripts/benchmark_models.py --run              # Standard (10 samples)
-python backend/scripts/benchmark_models.py --run --quick      # Quick (3-5 samples)
-python backend/scripts/benchmark_models.py --run --extended   # All samples
-python backend/scripts/benchmark_models.py --run --samples 15 # Custom count
+# Test upgrade in isolated environment
+./benchmark --test-upgrade pyannote --samples 3
+./benchmark --test-upgrade pyannote --target-version 4.0.2 --samples 5
+./benchmark --test-upgrade whisperx --samples 3 --preserve-test-env
 
-# Resume interrupted benchmark
-python backend/scripts/benchmark_models.py --resume
-
-# View last results
-python backend/scripts/benchmark_models.py --show-results
-
-# Clean up state files
-python backend/scripts/benchmark_models.py --clean
+# Existing commands
+./benchmark --check-updates
+./benchmark --run --quick
+./benchmark --show-results
 ```
 
 ---
 
-## Configuration Added to config.py
+## Uncommitted Changes to Commit
 
-```python
-# Benchmarking Configuration (Phase 14)
-BENCHMARK_EVALUATOR_MODEL: str = "gpt-4o"
-BENCHMARK_SAMPLE_SIZE: int = 10
-BENCHMARK_DATA_DIR: str = "benchmarking/data"
-BENCHMARK_STATE_DIR: str = "benchmarking/state"
-BENCHMARK_RESULTS_DIR: str = "benchmarking/results"
-BENCHMARK_GENAI_EVALUATIONS: int = 3
-BENCHMARK_AGREEMENT_THRESHOLD: float = 0.6
+```bash
+# Files to stage
+git add \
+  backend/benchmarking/__init__.py \
+  backend/benchmarking/benchmark_comparator.py \
+  backend/benchmarking/cross_venv_runner.py \
+  backend/benchmarking/isolated_env_manager.py \
+  backend/benchmarking/migrator.py \
+  backend/benchmarking/state_manager.py \
+  backend/scripts/benchmark_models.py \
+  benchmark \
+  docs/dev/active/SESSION_10_HANDOFF.md
+
+# Commit message
+git commit -m "$(cat <<'EOF'
+feat: Phase 14.5 - Isolated Environment Upgrade Testing
+
+New CLI commands:
+  ./benchmark --test-upgrade <component> --samples N
+  ./benchmark --list-components
+
+New components:
+  - IsolatedEnvironmentManager: Creates test venvs with production deps + upgraded component
+  - CrossVenvBenchmarkRunner: Executes benchmarks via subprocess in different venvs
+  - BenchmarkComparator: Compares results, determines winner with confidence levels
+  - ProductionMigrator: Upgrades production with backup and rollback support
+
+Dependency handling:
+  - Strips CUDA suffixes from PyTorch packages
+  - Uses PyTorch CUDA index for GPU support
+  - Relaxes version constraints for unavailable packages
+  - Handles git/local installs gracefully
+
+Deleted:
+  - benchmark-diarization wrapper (merged into main CLI)
+  - backend/scripts/benchmark_diarization.py (merged)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+EOF
+)"
 ```
 
 ---
 
-## Critical Patterns to Remember
+## Next Steps for Future Session
 
-### 1. Import Path Convention
-ALL benchmarking modules MUST use `backend.*` prefix:
-```python
-# CORRECT
-from backend.benchmarking.engines.base import TranscriptionEngine
+### 1. Complete Upgrade Test (Optional)
 
-# WRONG
-from benchmarking.engines.base import TranscriptionEngine
+Run a full upgrade test to verify the fixes work:
+```bash
+./benchmark --test-upgrade pyannote --samples 1 --preserve-test-env
 ```
 
-### 2. Sandboxed vs Production Engines
-| Type | Load Model | Unload Model | Shares with Production |
-|------|------------|--------------|------------------------|
-| Production Wrapper | NO | NO (mark inactive) | YES |
-| Sandboxed Engine | YES | YES (free VRAM) | NO |
+This will take 15-30 minutes due to PyTorch installation in test venv.
 
-### 3. GenAI Evaluation Pattern
-- Run 3 evaluations per comparison
-- Require >60% agreement for reliable result
-- Use `response_format={"type": "json_object"}`
+### 2. If Test Succeeds
 
-### 4. Pyannote 4.0 API Changes
-- `use_auth_token` → `token`
-- Model: `pyannote/speaker-diarization-community-1`
-- New feature: `output.exclusive_speaker_diarization`
+The system will:
+1. Compare pyannote 3.4.0 vs 4.0.2 diarization results
+2. Show comparison table with speaker accuracy metrics
+3. Offer to upgrade production if 4.0.2 is better
 
----
+### 3. Future Enhancements
 
-## Plan File Reference
-
-Complete Phase 14 plan: `/home/ionut/.claude/plans/glowing-singing-tulip.md`
+- Add progress bars during venv creation
+- Cache test environments for reuse
+- Parallel sample processing
 
 ---
 
-## What's Next
+## Current Version Status
 
-Phase 14 is complete. Options for next session:
-1. Run actual benchmarks with real data
-2. Start Phase 9 (Advanced Error Handling)
-3. Start Phase 10-11 (Future phases)
-4. Other project work
-
----
-
-## Unfinished Work
-
-**None.** Phase 14 is 100% complete. Git is clean.
+| Package | Production | Latest | Notes |
+|---------|------------|--------|-------|
+| pyannote.audio | 3.4.0 | 4.0.2 | Upgrade NOT tested yet |
+| whisperx | 3.7.4 | 3.7.4 | Current |
+| faster-whisper | 1.1.1 | 1.1.1 | Current |
+| torch | 2.8.0+cu128 | 2.8.0 | CUDA version |
 
 ---
 
-**Last Updated:** 2025-11-30 22:30 UTC
-**Status:** PHASE 14 COMPLETE
+## Resume Commands
+
+```bash
+cd /home/ionut/16-transcripter
+source backend/venv/bin/activate
+
+# Verify CLI works
+./benchmark --list-components
+./benchmark --help
+
+# Commit the changes (if not done)
+git status
+git add -A
+git commit -m "feat: Phase 14.5 - Isolated Environment Upgrade Testing"
+
+# Optional: Test upgrade (takes 15-30 min)
+./benchmark --test-upgrade pyannote --samples 1
+```
+
+---
+
+**Last Updated:** 2025-12-04 21:30 UTC
+**Status:** READY TO COMMIT - Code complete, upgrade test pending

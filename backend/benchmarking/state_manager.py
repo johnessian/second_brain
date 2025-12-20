@@ -59,6 +59,117 @@ class StateManager:
         """
         self.state_dir = Path(state_dir or self.STATE_DIR)
         self.state_dir.mkdir(parents=True, exist_ok=True)
+        self._current_state: Optional[BenchmarkState] = None
+
+    def initialize_run(
+        self,
+        run_id: str,
+        total_samples: int,
+        engines: List[str],
+        sample_ids: List[str],
+        evaluator_model: str = "gpt-4o"
+    ) -> BenchmarkState:
+        """Initialize a new benchmark run.
+
+        Args:
+            run_id: Unique identifier for this run
+            total_samples: Total number of samples to process
+            engines: List of engine names to test
+            sample_ids: List of sample IDs to process
+            evaluator_model: Model to use for GenAI evaluation
+
+        Returns:
+            Initialized BenchmarkState
+        """
+        now = datetime.now().isoformat()
+        self._current_state = BenchmarkState(
+            run_id=run_id,
+            started_at=now,
+            last_updated=now,
+            total_samples=total_samples,
+            completed_samples=0,
+            engines_to_test=engines,
+            sample_ids=sample_ids,
+            evaluator_model=evaluator_model,
+        )
+        self.save(self._current_state)
+        return self._current_state
+
+    def add_transcription_result(
+        self,
+        engine_name: str,
+        sample_id: str,
+        result: Any
+    ) -> None:
+        """Add a transcription result to current state.
+
+        Args:
+            engine_name: Name of the transcription engine
+            sample_id: ID of the sample processed
+            result: TranscriptionBenchmarkResult (converted to dict)
+        """
+        if self._current_state is None:
+            return  # No active state, skip silently
+
+        if engine_name not in self._current_state.transcription_results:
+            self._current_state.transcription_results[engine_name] = {}
+
+        # Convert result to dict if it has a to_dict method or is a dataclass
+        if hasattr(result, "to_dict"):
+            result_dict = result.to_dict()
+        elif hasattr(result, "__dataclass_fields__"):
+            result_dict = asdict(result)
+        else:
+            result_dict = {"data": str(result)}
+
+        self._current_state.transcription_results[engine_name][sample_id] = result_dict
+        self._current_state.completed_samples += 1
+        self._current_state.current_sample_id = sample_id
+        self._current_state.current_engine = engine_name
+
+    def add_diarization_result(
+        self,
+        engine_name: str,
+        sample_id: str,
+        result: Any
+    ) -> None:
+        """Add a diarization result to current state.
+
+        Args:
+            engine_name: Name of the diarization engine
+            sample_id: ID of the sample processed
+            result: DiarizationBenchmarkResult (converted to dict)
+        """
+        if self._current_state is None:
+            return  # No active state, skip silently
+
+        if engine_name not in self._current_state.diarization_results:
+            self._current_state.diarization_results[engine_name] = {}
+
+        # Convert result to dict if it has a to_dict method or is a dataclass
+        if hasattr(result, "to_dict"):
+            result_dict = result.to_dict()
+        elif hasattr(result, "__dataclass_fields__"):
+            result_dict = asdict(result)
+        else:
+            result_dict = {"data": str(result)}
+
+        self._current_state.diarization_results[engine_name][sample_id] = result_dict
+        self._current_state.current_sample_id = sample_id
+        self._current_state.current_engine = engine_name
+
+    def save_current(self) -> None:
+        """Save current state to disk."""
+        if self._current_state is not None:
+            self.save(self._current_state)
+
+    def get_current_state(self) -> Optional[BenchmarkState]:
+        """Get the current benchmark state."""
+        return self._current_state
+
+    def set_current_state(self, state: BenchmarkState) -> None:
+        """Set the current state (for resume)."""
+        self._current_state = state
 
     def save(self, state: BenchmarkState) -> None:
         """Save state to JSON file. Called after EVERY sample completion."""

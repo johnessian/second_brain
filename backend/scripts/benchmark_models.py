@@ -60,9 +60,16 @@ from backend.benchmarking.results_reporter import (
 )
 from backend.benchmarking.migrator import (
     SimpleMigrator,
+    ProductionMigrator,
     ComplexMigrationReporter,
     MigrationStatus,
 )
+from backend.benchmarking.isolated_env_manager import (
+    IsolatedEnvironmentManager,
+    UPGRADEABLE_COMPONENTS,
+)
+from backend.benchmarking.cross_venv_runner import CrossVenvBenchmarkRunner
+from backend.benchmarking.benchmark_comparator import BenchmarkComparator
 from backend.config import settings
 
 # Configure logging
@@ -81,9 +88,17 @@ def check_updates() -> None:
 
     detector = ModelDetector()
 
+    # Show current versions first
+    current = detector.get_current_versions()
+    console.print("[cyan]Current Versions:[/cyan]")
+    console.print(f"  Whisper Model: {current['whisper_model']}")
+    console.print(f"  WhisperX: {current['whisperx_version']}")
+    console.print(f"  Pyannote: {current['pyannote_version']}")
+    console.print()
+
     # Check transcription models
     console.print("[cyan]Transcription Models:[/cyan]")
-    trans_updates = detector.check_whisper_updates()
+    trans_updates = detector.check_transcription_models()
     if trans_updates:
         table = Table(box=box.ROUNDED)
         table.add_column("Model", style="white")
@@ -91,12 +106,13 @@ def check_updates() -> None:
         table.add_column("Available", style="green")
         table.add_column("Migration", style="yellow")
 
-        for update in trans_updates:
+        for upgrade in trans_updates:
+            migration_str = "SIMPLE" if upgrade.migration_type.value == "config_only" else "COMPLEX"
             table.add_row(
-                update.get("name", "Unknown"),
-                update.get("current_version", "N/A"),
-                update.get("available_version", "N/A"),
-                update.get("migration_type", "unknown"),
+                upgrade.model_name,
+                upgrade.current_version,
+                upgrade.available_version,
+                migration_str,
             )
         console.print(table)
     else:
@@ -106,7 +122,7 @@ def check_updates() -> None:
 
     # Check diarization models
     console.print("[cyan]Diarization Models:[/cyan]")
-    diar_updates = detector.check_pyannote_updates()
+    diar_updates = detector.check_diarization_models()
     if diar_updates:
         table = Table(box=box.ROUNDED)
         table.add_column("Model", style="white")
@@ -114,12 +130,13 @@ def check_updates() -> None:
         table.add_column("Available", style="green")
         table.add_column("Migration", style="yellow")
 
-        for update in diar_updates:
+        for upgrade in diar_updates:
+            migration_str = "SIMPLE" if upgrade.migration_type.value == "config_only" else "COMPLEX"
             table.add_row(
-                update.get("name", "Unknown"),
-                update.get("current_version", "N/A"),
-                update.get("available_version", "N/A"),
-                update.get("migration_type", "unknown"),
+                upgrade.model_name,
+                upgrade.current_version,
+                upgrade.available_version,
+                migration_str,
             )
         console.print(table)
     else:
@@ -171,9 +188,14 @@ def run_benchmark(
 
     # Get benchmark samples
     console.print("[cyan]Loading benchmark samples...[/cyan]")
-    samples = corpus_manager.get_benchmark_samples(limit=target_samples)
+    # Use select_diverse_conversations for existing data with ground truth
+    samples = corpus_manager.select_diverse_conversations(
+        num_samples=target_samples if target_samples else 10,
+        require_named_speakers=False  # Don't require named speakers for broader coverage
+    )
     if not samples:
         console.print("[red]No samples available for benchmarking.[/red]")
+        console.print("[dim]Ensure database has conversations with audio files.[/dim]")
         return
 
     console.print(f"  Loaded {len(samples)} samples\n")
@@ -203,6 +225,17 @@ def run_benchmark(
         diar_engines.append(Pyannote4Engine())
 
     console.print(f"  {len(diar_engines)} diarization engines configured\n")
+
+    # Initialize state manager for this run
+    all_engine_names = [e.name for e in trans_engines] + [e.name for e in diar_engines]
+    sample_ids = [s.id for s in samples]
+    state_manager.initialize_run(
+        run_id=run_id,
+        total_samples=len(samples) * len(trans_engines),  # Per engine per sample
+        engines=all_engine_names,
+        sample_ids=sample_ids,
+        evaluator_model=evaluator_model or "gpt-4o",
+    )
 
     # Run transcription benchmarks
     console.print("[bold cyan]═══ TRANSCRIPTION BENCHMARK ═══[/bold cyan]\n")
@@ -369,6 +402,194 @@ def show_results(output_path: Optional[str] = None) -> None:
     )
 
 
+def test_upgrade(
+    component: str,
+    samples: int = 3,
+    target_version: Optional[str] = None,
+    preserve_test_env: bool = False,
+) -> None:
+    """Test component upgrade in isolated environment.
+
+    This is the main entry point for Phase 14.5 isolated upgrade testing.
+
+    Args:
+        component: Component to test (e.g., "pyannote", "whisperx").
+        samples: Number of samples to benchmark.
+        target_version: Specific version to test, or None for latest.
+        preserve_test_env: Keep test environment after benchmarking.
+    """
+    # Validate component
+    if component not in UPGRADEABLE_COMPONENTS:
+        valid = ", ".join(UPGRADEABLE_COMPONENTS.keys())
+        console.print(f"[red]Unknown component: {component}[/red]")
+        console.print(f"[dim]Valid components: {valid}[/dim]")
+        return
+
+    component_info = UPGRADEABLE_COMPONENTS[component]
+
+    console.print()
+    console.print(
+        Panel(
+            f"[bold blue]Upgrade Test: {component}[/bold blue]\n\n"
+            f"[bold]Package:[/bold] {component_info['package']}\n"
+            f"[bold]Target:[/bold] {target_version or 'latest'}\n"
+            f"[bold]Benchmark:[/bold] {component_info['benchmark_type']}\n"
+            f"[bold]Samples:[/bold] {samples}",
+            title="[bold]ISOLATED UPGRADE TEST[/bold]",
+            border_style="blue"
+        )
+    )
+
+    # Confirm with user
+    response = console.input(
+        "\n[bold]This will create an isolated test environment. Continue?[/bold] [Y/n]: "
+    )
+    if response.lower().strip() not in ("", "y", "yes"):
+        console.print("[dim]Upgrade test cancelled.[/dim]")
+        return
+
+    console.print()
+
+    # Initialize components
+    env_manager = IsolatedEnvironmentManager()
+    runner = CrossVenvBenchmarkRunner(env_manager=env_manager)
+    comparator = BenchmarkComparator()
+
+    try:
+        # Run comparison benchmark
+        baseline_result, candidate_result, test_env = runner.run_comparison_benchmark(
+            component=component,
+            samples=samples,
+            target_version=target_version,
+            preserve_test_env=preserve_test_env
+        )
+
+        # Display subprocess outputs for debugging
+        runner.display_subprocess_output(baseline_result)
+        runner.display_subprocess_output(candidate_result)
+
+        # Compare results
+        comparison = comparator.compare(baseline_result, candidate_result)
+
+        # Display comparison
+        comparator.display_comparison(comparison)
+
+        # Offer migration if candidate wins
+        if comparison.winner == "candidate" and comparison.confidence in ("high", "medium"):
+            response = console.input(
+                "\n[bold yellow]Would you like to upgrade production?[/bold yellow] [y/N]: "
+            )
+            if response.lower().strip() in ("y", "yes"):
+                migrator = ProductionMigrator()
+                result = migrator.migrate_component(
+                    component=component_info["package"],
+                    target_version=comparison.candidate_version,
+                    comparison_result={
+                        "winner": comparison.winner,
+                        "confidence": comparison.confidence,
+                        "metrics": [m.name for m in comparison.metrics],
+                    }
+                )
+                if result.status == MigrationStatus.SUCCESS:
+                    console.print(f"[green]\u2713 {result.message}[/green]")
+                    if result.changes_made:
+                        for change in result.changes_made:
+                            console.print(f"  [dim]{change}[/dim]")
+                else:
+                    console.print(f"[red]\u2717 Migration failed: {result.message}[/red]")
+                    if result.backup_path:
+                        console.print(f"  [dim]Backup available: {result.backup_path}[/dim]")
+            else:
+                console.print("[dim]Migration skipped.[/dim]")
+
+        # Log results
+        _log_upgrade_test(component, comparison, baseline_result, candidate_result)
+
+    except Exception as e:
+        console.print(f"[red]Upgrade test failed: {e}[/red]")
+        logger.exception("Upgrade test failed")
+        raise
+
+
+def _log_upgrade_test(
+    component: str,
+    comparison,
+    baseline_result,
+    candidate_result
+) -> None:
+    """Log upgrade test results to file.
+
+    Args:
+        component: Component tested.
+        comparison: ComparisonResult.
+        baseline_result: Baseline benchmark result.
+        candidate_result: Candidate benchmark result.
+    """
+    import json
+    from datetime import datetime
+
+    logs_dir = Path("benchmarking/logs")
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    log_file = logs_dir / f"upgrade_test_{component}_{timestamp}.json"
+
+    log_data = {
+        "timestamp": datetime.now().isoformat(),
+        "component": component,
+        "baseline_version": comparison.baseline_version,
+        "candidate_version": comparison.candidate_version,
+        "samples_compared": comparison.samples_compared,
+        "winner": comparison.winner,
+        "confidence": comparison.confidence,
+        "recommendation": comparison.recommendation,
+        "metrics": [
+            {
+                "name": m.name,
+                "baseline": m.baseline_value,
+                "candidate": m.candidate_value,
+                "improvement_pct": m.improvement_pct,
+                "winner": m.winner
+            }
+            for m in comparison.metrics
+        ],
+        "baseline_success": baseline_result.success,
+        "candidate_success": candidate_result.success,
+        "baseline_duration": baseline_result.duration_seconds,
+        "candidate_duration": candidate_result.duration_seconds,
+    }
+
+    with open(log_file, "w") as f:
+        json.dump(log_data, f, indent=2)
+
+    console.print(f"\n[dim]Results logged to: {log_file}[/dim]")
+
+
+def list_components() -> None:
+    """List available components for upgrade testing."""
+    console.print("\n[bold blue]Available Components for Upgrade Testing[/bold blue]\n")
+
+    env_manager = IsolatedEnvironmentManager()
+
+    table = Table(box=box.ROUNDED)
+    table.add_column("Component", style="cyan")
+    table.add_column("Package", style="white")
+    table.add_column("Current Version", style="dim")
+    table.add_column("Benchmark Type", style="yellow")
+
+    for name, info in UPGRADEABLE_COMPONENTS.items():
+        current_version = env_manager.get_package_version(info["package"]) or "not installed"
+        table.add_row(
+            name,
+            info["package"],
+            current_version,
+            info["benchmark_type"]
+        )
+
+    console.print(table)
+    console.print("\n[dim]Use: ./benchmark --test-upgrade <component> --samples N[/dim]\n")
+
+
 def clean_state() -> None:
     """Clean up benchmark state files."""
     import shutil
@@ -457,6 +678,17 @@ Examples:
         action="store_true",
         help="Clean up benchmark state files"
     )
+    mode_group.add_argument(
+        "--test-upgrade",
+        metavar="COMPONENT",
+        type=str,
+        help="Test upgrade of component in isolated environment (pyannote, whisperx, faster-whisper)"
+    )
+    mode_group.add_argument(
+        "--list-components",
+        action="store_true",
+        help="List available components for upgrade testing"
+    )
 
     # Run options
     parser.add_argument(
@@ -490,6 +722,16 @@ Examples:
         type=str,
         help="Output path for results JSON"
     )
+    parser.add_argument(
+        "--target-version",
+        type=str,
+        help="Specific version to test (for --test-upgrade)"
+    )
+    parser.add_argument(
+        "--preserve-test-env",
+        action="store_true",
+        help="Keep test environment after benchmarking (for debugging)"
+    )
 
     args = parser.parse_args()
 
@@ -512,6 +754,24 @@ Examples:
             show_results(args.output)
         elif args.clean:
             clean_state()
+        elif args.test_upgrade:
+            # Determine sample count
+            if args.quick:
+                samples = 3
+            elif args.extended:
+                samples = 10
+            elif args.samples:
+                samples = args.samples
+            else:
+                samples = 3  # Default for upgrade testing
+            test_upgrade(
+                component=args.test_upgrade,
+                samples=samples,
+                target_version=args.target_version,
+                preserve_test_env=args.preserve_test_env,
+            )
+        elif args.list_components:
+            list_components()
     except KeyboardInterrupt:
         console.print("\n[yellow]Benchmark interrupted. State saved for resume.[/yellow]")
         sys.exit(1)

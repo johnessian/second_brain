@@ -1,0 +1,26 @@
+#!/bin/bash
+# Model Benchmarking CLI Wrapper
+# Phase 14: Model Benchmarking & Evaluation System
+#
+# Usage:
+#   ./benchmark --help           # Show all options
+#   ./benchmark --check-updates  # Check for model updates
+#   ./benchmark --run            # Run standard benchmark
+#   ./benchmark --run --quick    # Quick benchmark (3-5 samples)
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Set CUDA/cuDNN library path (required for GPU inference)
+export LD_LIBRARY_PATH="$SCRIPT_DIR/backend/venv/lib/python3.12/site-packages/nvidia/cudnn/lib:$LD_LIBRARY_PATH"
+
+# Activate virtual environment
+source "$SCRIPT_DIR/backend/venv/bin/activate"
+
+# Handle Windows-style /? help flag
+if [[ "$1" == "/?" ]]; then
+    shift
+    python "$SCRIPT_DIR/backend/scripts/benchmark_models.py" --help "$@"
+else
+    # Pass all arguments to the benchmark script
+    python "$SCRIPT_DIR/backend/scripts/benchmark_models.py" "$@"
+fi

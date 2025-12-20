@@ -47,9 +47,26 @@ from backend.benchmarking.results_reporter import (
 )
 from backend.benchmarking.migrator import (
     SimpleMigrator,
+    ProductionMigrator,
     ComplexMigrationReporter,
     MigrationResult,
     MigrationStatus,
+)
+
+# Phase 14.5 modules
+from backend.benchmarking.isolated_env_manager import (
+    IsolatedEnvironmentManager,
+    EnvironmentInfo,
+    UPGRADEABLE_COMPONENTS,
+)
+from backend.benchmarking.cross_venv_runner import (
+    CrossVenvBenchmarkRunner,
+    SubprocessBenchmarkResult,
+)
+from backend.benchmarking.benchmark_comparator import (
+    BenchmarkComparator,
+    ComparisonResult,
+    MetricComparison,
 )
 
 __all__ = [
@@ -75,9 +92,19 @@ __all__ = [
     "DiarizationRecommendation",
     "MigrationType",
     "SimpleMigrator",
+    "ProductionMigrator",
     "ComplexMigrationReporter",
     "MigrationResult",
     "MigrationStatus",
+    # Phase 14.5
+    "IsolatedEnvironmentManager",
+    "EnvironmentInfo",
+    "UPGRADEABLE_COMPONENTS",
+    "CrossVenvBenchmarkRunner",
+    "SubprocessBenchmarkResult",
+    "BenchmarkComparator",
+    "ComparisonResult",
+    "MetricComparison",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"  # Phase 14.5
