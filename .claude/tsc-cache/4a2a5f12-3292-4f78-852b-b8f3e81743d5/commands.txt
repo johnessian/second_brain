@@ -1,1 +1,0 @@
-frontend:build:cd /home/ionut/16-transcripter/frontend && npm run build
