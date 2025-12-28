@@ -152,9 +152,11 @@ def run_benchmark(
     engines_filter: Optional[List[str]] = None,
     evaluator_model: Optional[str] = None,
     output_path: Optional[str] = None,
+    run_id: Optional[str] = None,
 ) -> None:
     """Run full benchmark suite."""
-    run_id = str(uuid.uuid4())[:8]
+    # Use provided run_id or generate a new one
+    run_id = run_id or str(uuid.uuid4())[:8]
     start_time = time.time()
 
     console.print()
@@ -517,7 +519,7 @@ def _log_upgrade_test(
     baseline_result,
     candidate_result
 ) -> None:
-    """Log upgrade test results to file.
+    """Log upgrade test results to file with full debugging information.
 
     Args:
         component: Component tested.
@@ -533,6 +535,69 @@ def _log_upgrade_test(
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     log_file = logs_dir / f"upgrade_test_{component}_{timestamp}.json"
+
+    def extract_state_info(state) -> dict:
+        """Extract relevant state information for logging."""
+        if state is None:
+            return {"error": "No state captured"}
+        return {
+            "run_id": state.run_id,
+            "completed_samples": state.completed_samples,
+            "total_samples": state.total_samples,
+            "engines_to_test": state.engines_to_test,
+            "sample_ids": state.sample_ids,
+            "transcription_results_count": len(state.transcription_results),
+            "diarization_results_count": len(state.diarization_results),
+            "transcription_engines": list(state.transcription_results.keys()),
+            "diarization_engines": list(state.diarization_results.keys()),
+            # Include sample counts per engine
+            "transcription_samples_per_engine": {
+                engine: len(samples)
+                for engine, samples in state.transcription_results.items()
+            },
+            "diarization_samples_per_engine": {
+                engine: len(samples)
+                for engine, samples in state.diarization_results.items()
+            },
+        }
+
+    def extract_subprocess_info(result) -> dict:
+        """Extract subprocess execution information."""
+        info = {
+            "run_id": result.run_id,
+            "venv_type": result.venv_type,
+            "component": result.component,
+            "component_version": result.component_version,
+            "benchmark_type": result.benchmark_type,
+            "success": result.success,
+            "duration_seconds": result.duration_seconds,
+            "error_message": result.error_message,
+            "state": extract_state_info(result.state),
+        }
+        # Capture last 100 lines of stdout/stderr for debugging
+        if result.stdout:
+            stdout_lines = result.stdout.strip().split("\n")
+            info["stdout_lines"] = len(stdout_lines)
+            info["stdout_last_100"] = stdout_lines[-100:] if len(stdout_lines) > 100 else stdout_lines
+        else:
+            info["stdout_lines"] = 0
+            info["stdout_last_100"] = []
+
+        if result.stderr:
+            stderr_lines = result.stderr.strip().split("\n")
+            info["stderr_lines"] = len(stderr_lines)
+            info["stderr_last_100"] = stderr_lines[-100:] if len(stderr_lines) > 100 else stderr_lines
+            # Check for Python errors/exceptions
+            error_indicators = ["Error", "Exception", "Traceback", "FAILED"]
+            info["stderr_has_errors"] = any(
+                indicator in result.stderr for indicator in error_indicators
+            )
+        else:
+            info["stderr_lines"] = 0
+            info["stderr_last_100"] = []
+            info["stderr_has_errors"] = False
+
+        return info
 
     log_data = {
         "timestamp": datetime.now().isoformat(),
@@ -553,16 +618,40 @@ def _log_upgrade_test(
             }
             for m in comparison.metrics
         ],
-        "baseline_success": baseline_result.success,
-        "candidate_success": candidate_result.success,
-        "baseline_duration": baseline_result.duration_seconds,
-        "candidate_duration": candidate_result.duration_seconds,
+        # Detailed subprocess information
+        "baseline": extract_subprocess_info(baseline_result),
+        "candidate": extract_subprocess_info(candidate_result),
+        # Quick summary flags for debugging
+        "debug_flags": {
+            "baseline_has_state": baseline_result.state is not None,
+            "candidate_has_state": candidate_result.state is not None,
+            "baseline_completed_samples": (
+                baseline_result.state.completed_samples
+                if baseline_result.state else 0
+            ),
+            "candidate_completed_samples": (
+                candidate_result.state.completed_samples
+                if candidate_result.state else 0
+            ),
+            "states_have_diarization_results": (
+                bool(baseline_result.state and baseline_result.state.diarization_results) and
+                bool(candidate_result.state and candidate_result.state.diarization_results)
+            ),
+        },
     }
 
     with open(log_file, "w") as f:
         json.dump(log_data, f, indent=2)
 
     console.print(f"\n[dim]Results logged to: {log_file}[/dim]")
+
+    # Print quick diagnostic summary
+    if log_data["debug_flags"]["baseline_completed_samples"] == 0:
+        console.print("[yellow]⚠ Warning: Baseline completed 0 samples[/yellow]")
+    if log_data["debug_flags"]["candidate_completed_samples"] == 0:
+        console.print("[yellow]⚠ Warning: Candidate completed 0 samples[/yellow]")
+    if not log_data["debug_flags"]["states_have_diarization_results"]:
+        console.print("[yellow]⚠ Warning: Missing diarization results in state[/yellow]")
 
 
 def list_components() -> None:
@@ -732,6 +821,11 @@ Examples:
         action="store_true",
         help="Keep test environment after benchmarking (for debugging)"
     )
+    parser.add_argument(
+        "--run-id",
+        type=str,
+        help="Unique run identifier (for subprocess coordination)"
+    )
 
     args = parser.parse_args()
 
@@ -747,6 +841,7 @@ Examples:
                 engines_filter=engines_filter,
                 evaluator_model=args.evaluator_model,
                 output_path=args.output,
+                run_id=getattr(args, 'run_id', None),
             )
         elif args.resume:
             resume_benchmark()

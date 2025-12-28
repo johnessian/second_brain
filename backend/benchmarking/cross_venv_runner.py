@@ -101,6 +101,7 @@ class CrossVenvBenchmarkRunner:
             str(script_path),
             "--run",
             "--samples", str(samples),
+            "--run-id", run_id,
         ]
 
         # Add engine filter based on benchmark type
@@ -384,22 +385,67 @@ class CrossVenvBenchmarkRunner:
             result: Subprocess benchmark result.
             show_full: If True, show full stdout/stderr.
         """
-        status = "[green]\u2713 Success[/green]" if result.success else "[red]\u2717 Failed[/red]"
+        status = "[green]✓ Success[/green]" if result.success else "[red]✗ Failed[/red]"
 
         self.console.print(f"\n{result.venv_type.upper()} Benchmark: {status}")
         self.console.print(f"  Duration: {result.duration_seconds:.1f}s")
         self.console.print(f"  Component: {result.component} {result.component_version}")
+        self.console.print(f"  Benchmark type: {result.benchmark_type}")
+        self.console.print(f"  Run ID: {result.run_id}")
 
         if result.error_message:
             self.console.print(f"  [red]Error: {result.error_message}[/red]")
 
+        # Always show state information for debugging
+        if result.state:
+            self.console.print(f"  [cyan]State captured:[/cyan]")
+            self.console.print(f"    Completed samples: {result.state.completed_samples}/{result.state.total_samples}")
+            self.console.print(f"    Engines configured: {result.state.engines_to_test}")
+
+            # Show transcription results summary
+            if result.state.transcription_results:
+                trans_summary = {
+                    engine: len(samples)
+                    for engine, samples in result.state.transcription_results.items()
+                }
+                self.console.print(f"    Transcription samples: {trans_summary}")
+            else:
+                self.console.print(f"    Transcription samples: [dim]none[/dim]")
+
+            # Show diarization results summary
+            if result.state.diarization_results:
+                diar_summary = {
+                    engine: len(samples)
+                    for engine, samples in result.state.diarization_results.items()
+                }
+                self.console.print(f"    Diarization samples: {diar_summary}")
+            else:
+                self.console.print(f"    Diarization samples: [dim]none[/dim]")
+        else:
+            self.console.print(f"  [yellow]⚠ No state captured![/yellow]")
+            self.console.print(f"    This may indicate the benchmark subprocess failed early")
+            self.console.print(f"    or the state file was not written/found.")
+
+        # Check for errors in stderr
+        if result.stderr:
+            error_indicators = ["Error", "Exception", "Traceback", "FAILED", "ModuleNotFoundError"]
+            has_errors = any(indicator in result.stderr for indicator in error_indicators)
+            if has_errors:
+                self.console.print(f"  [red]⚠ Errors detected in stderr![/red]")
+
         if show_full or not result.success:
             if result.stderr:
-                self.console.print("\n[dim]STDERR:[/dim]")
-                # Show last 20 lines of stderr
+                self.console.print("\n[dim]STDERR (last 30 lines):[/dim]")
                 stderr_lines = result.stderr.strip().split("\n")
-                for line in stderr_lines[-20:]:
-                    self.console.print(f"  [dim]{line}[/dim]")
+                for line in stderr_lines[-30:]:
+                    # Highlight error lines
+                    if any(err in line for err in ["Error", "Exception", "Traceback"]):
+                        self.console.print(f"  [red]{line}[/red]")
+                    else:
+                        self.console.print(f"  [dim]{line}[/dim]")
 
-        if result.state:
-            self.console.print(f"  Completed samples: {result.state.completed_samples}")
+            if result.stdout and not result.success:
+                self.console.print("\n[dim]STDOUT (last 20 lines):[/dim]")
+                stdout_lines = result.stdout.strip().split("\n")
+                for line in stdout_lines[-20:]:
+                    self.console.print(f"  [dim]{line}[/dim]")

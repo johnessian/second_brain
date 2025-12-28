@@ -47,6 +47,11 @@ UPGRADEABLE_COMPONENTS = {
         "package": "pyannote.audio",
         "upgrade_spec": "pyannote.audio>=4.0.0",
         "benchmark_type": "diarization",
+        # WhisperX fork that supports pyannote 4.0 (PR #1243)
+        # See: https://github.com/m-bain/whisperX/pull/1243
+        "related_upgrades": [
+            "git+https://github.com/sealambda/whisperX.git@feat/pyannote-audio-4"
+        ],
     },
     "whisperx": {
         "package": "whisperx",
@@ -294,17 +299,28 @@ class IsolatedEnvironmentManager:
             self._install_requirements(venv_path, frozen_requirements)
             progress.update(task, completed=True)
 
-            # Step 4: Upgrade the specific component
-            task = progress.add_task(f"Upgrading {component}...", total=None)
-            self._upgrade_component(venv_path, upgrade_spec)
+            # Step 4: Upgrade the specific component (and related packages)
+            related_upgrades = component_info.get("related_upgrades", [])
+            task_desc = f"Upgrading {component}..."
+            if related_upgrades:
+                task_desc = f"Upgrading {component} + {len(related_upgrades)} related package(s)..."
+            task = progress.add_task(task_desc, total=None)
+            self._upgrade_component(venv_path, upgrade_spec, related_upgrades)
             progress.update(task, completed=True)
 
         # Verify installation
         installed_version = self.get_package_version(package_name, venv_path)
 
-        self.console.print(f"  [green]\u2713[/green] Test environment ready")
+        self.console.print(f"  [green]✓[/green] Test environment ready")
         self.console.print(f"    Production: {package_name} {production_version}")
         self.console.print(f"    Test:       {package_name} {installed_version}")
+
+        # Show related package versions if any were installed
+        if component_info.get("related_upgrades"):
+            whisperx_version = self.get_package_version("whisperx", venv_path)
+            prod_whisperx = self.get_package_version("whisperx", self.production_venv)
+            if whisperx_version:
+                self.console.print(f"    WhisperX:   {prod_whisperx} → {whisperx_version} (fork)")
 
         return EnvironmentInfo(
             component=component,
@@ -456,18 +472,27 @@ class IsolatedEnvironmentManager:
 
         return relaxed_path
 
-    def _upgrade_component(self, venv_path: Path, upgrade_spec: str) -> None:
+    def _upgrade_component(
+        self,
+        venv_path: Path,
+        upgrade_spec: str,
+        related_upgrades: Optional[List[str]] = None
+    ) -> None:
         """Upgrade a specific component in the venv.
 
         Args:
             venv_path: Path to venv.
             upgrade_spec: pip upgrade specification (e.g., "pyannote.audio>=4.0.0")
+            related_upgrades: Optional list of additional packages to install
+                             (e.g., git forks that support the upgrade)
 
         Raises:
             RuntimeError: If upgrade fails.
         """
         pip_path = venv_path / "bin" / "pip"
 
+        # Step 1: Upgrade the main component
+        self.console.print(f"  [dim]Installing {upgrade_spec}...[/dim]")
         result = subprocess.run(
             [str(pip_path), "install", "--upgrade", upgrade_spec],
             capture_output=True,
@@ -478,6 +503,41 @@ class IsolatedEnvironmentManager:
         if result.returncode != 0:
             logger.error(f"pip upgrade failed: {result.stderr}")
             raise RuntimeError(f"Failed to upgrade {upgrade_spec}: {result.stderr[:500]}")
+
+        # Step 2: Install related upgrades (e.g., WhisperX fork for pyannote 4.0)
+        if related_upgrades:
+            for related_spec in related_upgrades:
+                self.console.print(f"  [dim]Installing related: {related_spec[:60]}...[/dim]")
+
+                # For git URLs, use --force-reinstall because the fork may have
+                # the same version number as the installed package
+                install_args = [str(pip_path), "install", "--upgrade"]
+                if related_spec.startswith("git+"):
+                    install_args.append("--force-reinstall")
+                    self.console.print(f"    [dim](force-reinstall for git package)[/dim]")
+                install_args.append(related_spec)
+
+                result = subprocess.run(
+                    install_args,
+                    capture_output=True,
+                    text=True,
+                    timeout=600
+                )
+
+                if result.returncode != 0:
+                    # Log error and raise - related packages are required for upgrade testing
+                    logger.error(f"Failed to install related package: {related_spec}")
+                    logger.error(f"Error: {result.stderr[:500]}")
+                    self.console.print(
+                        f"  [red]✗ Error:[/red] Failed to install {related_spec[:50]}"
+                    )
+                    self.console.print(f"    [dim]{result.stderr[:300]}[/dim]")
+                    raise RuntimeError(
+                        f"Failed to install required related package: {related_spec}. "
+                        f"Error: {result.stderr[:200]}"
+                    )
+                else:
+                    self.console.print(f"  [green]✓[/green] Installed related package")
 
     def get_venv_python(self, venv_path: Path) -> Path:
         """Get path to Python interpreter in a venv.

@@ -155,6 +155,7 @@ class StateManager:
             result_dict = {"data": str(result)}
 
         self._current_state.diarization_results[engine_name][sample_id] = result_dict
+        self._current_state.completed_samples += 1
         self._current_state.current_sample_id = sample_id
         self._current_state.current_engine = engine_name
 

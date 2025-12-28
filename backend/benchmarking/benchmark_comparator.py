@@ -153,6 +153,12 @@ class BenchmarkComparator:
     ) -> None:
         """Compare diarization-specific metrics.
 
+        For upgrade testing, this method matches:
+        - Baseline: production engine (name starts with "production-")
+        - Candidate: upgraded engine (name contains version being tested, e.g. "pyannote-4")
+
+        Results are compared on matching sample_ids to ensure fair comparison.
+
         Args:
             baseline_state: Baseline benchmark state.
             candidate_state: Candidate benchmark state.
@@ -161,19 +167,81 @@ class BenchmarkComparator:
         baseline_results = baseline_state.diarization_results
         candidate_results = candidate_state.diarization_results
 
-        # Calculate average speaker accuracy across engines
+        # Find the appropriate engine for each environment
+        # Baseline: prefer production engine
+        baseline_engine = None
+        baseline_samples = {}
+        for engine_name, samples in baseline_results.items():
+            if engine_name.startswith("production-"):
+                baseline_engine = engine_name
+                baseline_samples = samples
+                break
+        # Fallback: use first available engine
+        if not baseline_engine and baseline_results:
+            baseline_engine = next(iter(baseline_results.keys()))
+            baseline_samples = baseline_results[baseline_engine]
+
+        # Candidate: prefer upgraded engine (pyannote-4, etc.)
+        candidate_engine = None
+        candidate_samples = {}
+        for engine_name, samples in candidate_results.items():
+            # Look for upgraded engine (pyannote-4.x, community-1, etc.)
+            if "pyannote-4" in engine_name or "community" in engine_name:
+                candidate_engine = engine_name
+                candidate_samples = samples
+                break
+        # Fallback: use first non-production engine, or any engine
+        if not candidate_engine and candidate_results:
+            for engine_name, samples in candidate_results.items():
+                if not engine_name.startswith("production-"):
+                    candidate_engine = engine_name
+                    candidate_samples = samples
+                    break
+            # Final fallback: use any engine
+            if not candidate_engine:
+                candidate_engine = next(iter(candidate_results.keys()))
+                candidate_samples = candidate_results[candidate_engine]
+
+        logger.info(f"Comparing baseline engine '{baseline_engine}' with candidate engine '{candidate_engine}'")
+
+        # Find matching sample_ids between baseline and candidate
+        baseline_sample_ids = set(baseline_samples.keys())
+        candidate_sample_ids = set(candidate_samples.keys())
+        matching_sample_ids = baseline_sample_ids & candidate_sample_ids
+
+        if not matching_sample_ids:
+            logger.warning("No matching sample_ids between baseline and candidate")
+            # Fall back to individual accuracies if no matching samples
+            matching_sample_ids = baseline_sample_ids | candidate_sample_ids
+
+        # Calculate speaker accuracy for matching samples
         baseline_accuracies = []
         candidate_accuracies = []
+        samples_compared = 0
 
-        for engine_name, samples in baseline_results.items():
-            for sample_id, sample_result in samples.items():
-                if "speaker_count_accuracy" in sample_result:
-                    baseline_accuracies.append(sample_result["speaker_count_accuracy"])
+        for sample_id in matching_sample_ids:
+            baseline_result = baseline_samples.get(sample_id, {})
+            candidate_result = candidate_samples.get(sample_id, {})
 
-        for engine_name, samples in candidate_results.items():
-            for sample_id, sample_result in samples.items():
-                if "speaker_count_accuracy" in sample_result:
-                    candidate_accuracies.append(sample_result["speaker_count_accuracy"])
+            baseline_acc = baseline_result.get("speaker_count_accuracy")
+            candidate_acc = candidate_result.get("speaker_count_accuracy")
+
+            # Also check for speaker_count_correct (boolean)
+            if baseline_acc is None and "speaker_count_correct" in baseline_result:
+                baseline_acc = 1.0 if baseline_result["speaker_count_correct"] else 0.0
+            if candidate_acc is None and "speaker_count_correct" in candidate_result:
+                candidate_acc = 1.0 if candidate_result["speaker_count_correct"] else 0.0
+
+            if baseline_acc is not None:
+                baseline_accuracies.append(baseline_acc)
+            if candidate_acc is not None:
+                candidate_accuracies.append(candidate_acc)
+
+            if baseline_acc is not None and candidate_acc is not None:
+                samples_compared += 1
+
+        # Update samples_compared in result
+        result.samples_compared = max(result.samples_compared, samples_compared)
 
         if baseline_accuracies and candidate_accuracies:
             result.speaker_accuracy_baseline = sum(baseline_accuracies) / len(baseline_accuracies)

@@ -143,22 +143,51 @@ class ProductionDiarizationEngine(DiarizationEngine):
             speakers=speakers
         )
 
-    def _annotation_to_segments(self, annotation) -> List[Dict[str, Any]]:
-        """Convert pyannote Annotation object to list of segment dicts.
+    def _annotation_to_segments(self, diarization_output) -> List[Dict[str, Any]]:
+        """Convert diarization output to list of segment dicts.
+
+        Handles both:
+        - pyannote.core.Annotation objects (have .itertracks() method)
+        - pandas DataFrame (WhisperX format with segment, speaker columns)
 
         Args:
-            annotation: pyannote.core.Annotation object
+            diarization_output: Either pyannote Annotation or pandas DataFrame
 
         Returns:
             List of dicts with start, end, speaker keys
         """
         segments = []
-        for segment, _, speaker in annotation.itertracks(yield_label=True):
-            segments.append({
-                "start": segment.start,
-                "end": segment.end,
-                "speaker": speaker
-            })
+
+        # Check if it's a pandas DataFrame (WhisperX format)
+        if isinstance(diarization_output, pd.DataFrame):
+            # WhisperX returns DataFrame with columns: segment, speaker
+            # where segment is a pyannote.core.Segment object
+            for _, row in diarization_output.iterrows():
+                segment = row.get("segment")
+                speaker = row.get("speaker")
+                if segment is not None:
+                    segments.append({
+                        "start": segment.start,
+                        "end": segment.end,
+                        "speaker": speaker
+                    })
+            return segments
+
+        # Otherwise assume it's a pyannote Annotation with itertracks()
+        if hasattr(diarization_output, "itertracks"):
+            for segment, _, speaker in diarization_output.itertracks(yield_label=True):
+                segments.append({
+                    "start": segment.start,
+                    "end": segment.end,
+                    "speaker": speaker
+                })
+            return segments
+
+        # Fallback: log warning and return empty
+        logger.warning(
+            f"Unknown diarization output type: {type(diarization_output)}. "
+            "Expected pyannote Annotation or pandas DataFrame."
+        )
         return segments
 
     def _extract_unique_speakers(self, segments: List[Dict[str, Any]]) -> List[str]:

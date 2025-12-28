@@ -181,9 +181,13 @@ class Pyannote4Engine(DiarizationEngine):
         start_time = time.time()
 
         try:
-            # Run diarization pipeline
+            # Load and preprocess audio to ensure 16kHz mono
+            # Pyannote 4.0 is strict about sample rate - must be exactly 16kHz
             logger.info(f"Running diarization on {audio_path}")
-            output = self._pipeline(audio_path)
+            audio_input = self._load_audio(audio_path)
+
+            # Run diarization pipeline with preprocessed audio
+            output = self._pipeline(audio_input)
 
             # Get diarization output
             # In pyannote 4.0, output has both regular and exclusive diarization
@@ -238,6 +242,43 @@ class Pyannote4Engine(DiarizationEngine):
             logger.error(f"Diarization failed: {e}")
             self._api_notes.append(f"Diarization error: {str(e)}")
             raise
+
+    def _load_audio(self, audio_path: str) -> Dict[str, Any]:
+        """Load audio file and resample to 16kHz mono for pyannote.
+
+        Pyannote 4.0 is strict about audio format:
+        - Must be mono channel
+        - Must be exactly 16kHz sample rate
+
+        Args:
+            audio_path: Path to audio file
+
+        Returns:
+            Dict with 'waveform' (torch.Tensor) and 'sample_rate' (int)
+            compatible with pyannote Pipeline input
+        """
+        import torchaudio
+
+        # Load audio
+        waveform, sample_rate = torchaudio.load(audio_path)
+
+        # Convert to mono if stereo
+        if waveform.shape[0] > 1:
+            waveform = torch.mean(waveform, dim=0, keepdim=True)
+            self._api_notes.append(f"Converted {waveform.shape[0]}-channel to mono")
+
+        # Resample to 16kHz if needed
+        target_sr = 16000
+        if sample_rate != target_sr:
+            resampler = torchaudio.transforms.Resample(
+                orig_freq=sample_rate,
+                new_freq=target_sr
+            )
+            waveform = resampler(waveform)
+            self._api_notes.append(f"Resampled from {sample_rate}Hz to {target_sr}Hz")
+
+        # Return in format expected by pyannote Pipeline
+        return {"waveform": waveform, "sample_rate": target_sr}
 
     def _to_dataframe(self, diarization) -> pd.DataFrame:
         """Convert pyannote Annotation to WhisperX-compatible DataFrame.
