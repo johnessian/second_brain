@@ -51,8 +51,8 @@ Thumbs.db
 backend/migrations/__pycache__/
 backend/migrations/versions/__pycache__/
 
-# Benchmark results
-benchmarking/
+# Benchmark results (root level only, not backend/benchmarking/)
+/benchmarking/
 
 # Claude Code IDE cache
 .claude/
