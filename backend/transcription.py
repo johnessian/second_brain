@@ -1,3 +1,8 @@
+# IMPORTANT: Import safe_model_loading BEFORE torch to ensure
+# TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD is set before PyTorch initializes.
+# This is required for pyannote-audio 3.x checkpoint loading.
+from backend.utils.safe_model_loading import trusted_model_loading
+
 import whisperx
 import torch
 import logging
@@ -59,25 +64,28 @@ def load_models():
     if _whisper_model is None:
         logger.info(f"Loading Whisper model '{WHISPER_MODEL_SIZE}' on device '{DEVICE}'...")
         try:
-            _whisper_model = whisperx.load_model(WHISPER_MODEL_SIZE, DEVICE, compute_type=COMPUTE_TYPE)
+            # Use scoped safe globals for loading pyannote/whisperx models from trusted sources
+            # (HuggingFace Hub). This allows omegaconf types in checkpoints while maintaining
+            # security for all other torch.load calls.
+            with trusted_model_loading(source="HuggingFace:whisperx/whisper-" + WHISPER_MODEL_SIZE):
+                _whisper_model = whisperx.load_model(WHISPER_MODEL_SIZE, DEVICE, compute_type=COMPUTE_TYPE)
             logger.info("Whisper model loaded successfully.")
         except Exception as e:
             logger.error(f"Failed to load Whisper model: {e}", exc_info=True)
-            # Decide how to handle failure - maybe raise exception or disable transcription
-            _whisper_model = None # Ensure it's marked as not loaded
+            _whisper_model = None
             return False
 
-    if _diarize_model is None and HF_TOKEN:  # Only load diarization if token provided
+    if _diarize_model is None and HF_TOKEN:
         logger.info("Loading Diarization model...")
         try:
-            # Lazy import: whisperx 3.7.4+ doesn't export DiarizationPipeline at package level
             from whisperx.diarize import DiarizationPipeline
-            _diarize_model = DiarizationPipeline(use_auth_token=HF_TOKEN, device=DEVICE)
+            # Use scoped safe globals for diarization model loading
+            with trusted_model_loading(source="HuggingFace:pyannote/speaker-diarization"):
+                _diarize_model = DiarizationPipeline(use_auth_token=HF_TOKEN, device=DEVICE)
             logger.info("Diarization model loaded successfully.")
         except Exception as e:
             logger.error(f"Failed to load Diarization model: {e}", exc_info=True)
             _diarize_model = None
-            # Don't necessarily fail everything if diarization fails, transcription might still work
     elif _diarize_model is None:
         logger.warning("HF_TOKEN not found in environment variables. Skipping Diarization model loading.")
 
@@ -132,10 +140,11 @@ def transcribe_audio(audio_file_path: str, language: Optional[str] = None) -> Op
 
         # 2. Align Whisper output
         logger.info("Aligning transcript...")
-        model_a, metadata = whisperx.load_align_model(language_code=language_code, device=DEVICE)
+        with trusted_model_loading(source=f"HuggingFace:alignment-model/{language_code}"):
+            model_a, metadata = whisperx.load_align_model(language_code=language_code, device=DEVICE)
         aligned_result = whisperx.align(result["segments"], model_a, metadata, audio, DEVICE, return_char_alignments=False)
         logger.info("Alignment complete.")
-        del model_a # Free memory
+        del model_a  # Free memory
         torch.cuda.empty_cache()
 
         # 3. Diarize if model is available

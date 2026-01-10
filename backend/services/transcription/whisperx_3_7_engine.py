@@ -4,7 +4,7 @@ WhisperX 3.7.4 transcription engine (Option A - Performance Optimized).
 This is the Option A implementation with upgraded dependencies:
 - WhisperX 3.7.4
 - torch 2.8.0 + CUDA 12.8
-- pyannote.audio 3.3.2 (compatible, zero warnings)
+- pyannote.audio 3.4.0 (uses TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD env var)
 - numpy 2.0.2
 
 Expected improvements:
@@ -12,6 +12,10 @@ Expected improvements:
 - Zero pyannote warnings
 - Latest security patches
 """
+# IMPORTANT: Import safe_model_loading BEFORE torch to ensure
+# TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD is set before PyTorch initializes.
+from backend.utils.safe_model_loading import trusted_model_loading
+
 import logging
 import torch
 from pathlib import Path
@@ -78,12 +82,14 @@ class WhisperX37Engine(TranscriptionEngineBase):
             logger.info(f"Loading WhisperX {self.version} with {self.model_size} on {self.device}...")
 
             # Load Whisper large-v3-turbo (6x faster!)
+            # Use scoped safe globals for loading from trusted HuggingFace sources
             try:
-                self._whisper_model = whisperx.load_model(
-                    self.model_size,
-                    self.device,
-                    compute_type=self.compute_type
-                )
+                with trusted_model_loading(source=f"HuggingFace:whisperx/{self.model_size}"):
+                    self._whisper_model = whisperx.load_model(
+                        self.model_size,
+                        self.device,
+                        compute_type=self.compute_type
+                    )
                 logger.info(f"✓ Whisper {self.model_size} loaded successfully")
             except Exception as e:
                 logger.error(f"Failed to load Whisper model: {e}", exc_info=True)
@@ -92,11 +98,12 @@ class WhisperX37Engine(TranscriptionEngineBase):
             # Load diarization model if HF token available
             if hasattr(settings, 'HF_TOKEN') and settings.HF_TOKEN:
                 try:
-                    logger.info("Loading diarization model (pyannote.audio 3.3.2)...")
-                    self._diarize_model = whisperx.DiarizationPipeline(
-                        use_auth_token=settings.HF_TOKEN,
-                        device=self.device
-                    )
+                    logger.info("Loading diarization model (pyannote.audio 3.4.0)...")
+                    with trusted_model_loading(source="HuggingFace:pyannote/speaker-diarization"):
+                        self._diarize_model = whisperx.DiarizationPipeline(
+                            use_auth_token=settings.HF_TOKEN,
+                            device=self.device
+                        )
                     logger.info("✓ Diarization model loaded successfully")
                 except Exception as e:
                     logger.error(f"Failed to load diarization model: {e}", exc_info=True)
@@ -171,10 +178,11 @@ class WhisperX37Engine(TranscriptionEngineBase):
 
             # 2. Align transcript
             logger.info("Aligning transcript...")
-            model_a, metadata = whisperx.load_align_model(
-                language_code=language_code,
-                device=self.device
-            )
+            with trusted_model_loading(source=f"HuggingFace:alignment-model/{language_code}"):
+                model_a, metadata = whisperx.load_align_model(
+                    language_code=language_code,
+                    device=self.device
+                )
             aligned_result = whisperx.align(
                 result["segments"],
                 model_a,
