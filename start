@@ -8,328 +8,37 @@
 #   ./start --new        - Start with Option A (WhisperX 3.7.4, torch 2.8+)
 #   ./start --voxtral    - Start with Voxtral (experimental, placeholder)
 #   ./start --legacy     - Start with legacy mode (no HybridRAG)
-#   ./start --setup-only - Only set up dependencies, don't start servers
-
-set -e  # Exit on error during setup phase
-
-# Get the directory where this script is located (handles symlinks)
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
-cd "$SCRIPT_DIR"
-
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-# Logging functions
-log_info() { echo -e "${BLUE}[INFO]${NC} $1"; }
-log_success() { echo -e "${GREEN}[OK]${NC} $1"; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
 # Parse command line arguments
 MODE="production"
 TRANSCRIPTION_ENGINE="whisperx"
-SETUP_ONLY=false
 
-for arg in "$@"; do
-    case $arg in
-        --legacy)
-            MODE="legacy"
-            export HYBRIDRAG_ENABLED=false
-            ;;
-        --new)
-            MODE="option_a"
-            export HYBRIDRAG_ENABLED=true
-            export TRANSCRIPTION_ENGINE="whisperx_3.7"
-            export OPTION_A_ENABLED=true
-            ;;
-        --voxtral)
-            MODE="voxtral"
-            export HYBRIDRAG_ENABLED=true
-            export TRANSCRIPTION_ENGINE="voxtral"
-            export VOXTRAL_ENABLED=true
-            ;;
-        --setup-only)
-            SETUP_ONLY=true
-            ;;
-    esac
-done
-
-if [[ "$MODE" == "legacy" ]]; then
-    log_warn "Starting in LEGACY mode (no HybridRAG)..."
-elif [[ "$MODE" == "option_a" ]]; then
-    log_info "Starting with Option A (WhisperX 3.7.4, torch 2.8+)..."
-elif [[ "$MODE" == "voxtral" ]]; then
-    log_info "Starting with Voxtral (experimental - placeholder)..."
+if [[ "$1" == "--legacy" ]]; then
+    MODE="legacy"
+    export HYBRIDRAG_ENABLED=false
+    echo "⚠️  Starting in LEGACY mode (no HybridRAG)..."
+elif [[ "$1" == "--new" ]]; then
+    MODE="option_a"
+    export HYBRIDRAG_ENABLED=true
+    export TRANSCRIPTION_ENGINE="whisperx_3.7"
+    export OPTION_A_ENABLED=true
+    echo "Starting with Option A (WhisperX 3.7.4, torch 2.8+)..."
+elif [[ "$1" == "--voxtral" ]]; then
+    MODE="voxtral"
+    export HYBRIDRAG_ENABLED=true
+    export TRANSCRIPTION_ENGINE="voxtral"
+    export VOXTRAL_ENABLED=true
+    echo "Starting with Voxtral (experimental - placeholder)..."
 else
     export HYBRIDRAG_ENABLED=true
     export TRANSCRIPTION_ENGINE="whisperx"
-    log_info "Starting with production stack (HybridRAG, WhisperX 3.3.1)..."
-fi
-
-# ============================================================================
-# Dependency Checking and Installation Functions
-# ============================================================================
-
-check_python() {
-    if command -v python3 &> /dev/null; then
-        PYTHON_VERSION=$(python3 --version 2>&1 | cut -d' ' -f2)
-        PYTHON_MAJOR=$(echo "$PYTHON_VERSION" | cut -d'.' -f1)
-        PYTHON_MINOR=$(echo "$PYTHON_VERSION" | cut -d'.' -f2)
-        if [[ "$PYTHON_MAJOR" -ge 3 && "$PYTHON_MINOR" -ge 10 ]]; then
-            log_success "Python $PYTHON_VERSION found"
-            return 0
-        else
-            log_error "Python 3.10+ required, found $PYTHON_VERSION"
-            return 1
-        fi
-    else
-        log_error "Python3 not found. Please install Python 3.10+"
-        return 1
-    fi
-}
-
-check_node() {
-    # Try to find a working node installation
-    # Some tools (like Bun) provide non-functional node wrappers
-    local NODE_CMD=""
-    local NODE_VERSION=""
-
-    # First try the default node command
-    if command -v node &> /dev/null; then
-        NODE_VERSION=$(node --version 2>/dev/null | sed 's/v//')
-        if [[ -n "$NODE_VERSION" ]]; then
-            NODE_CMD="node"
-        fi
-    fi
-
-    # If that failed, try common paths for real Node.js
-    if [[ -z "$NODE_CMD" ]]; then
-        for node_path in /usr/bin/node /usr/local/bin/node /opt/node/bin/node; do
-            if [[ -x "$node_path" ]]; then
-                NODE_VERSION=$("$node_path" --version 2>/dev/null | sed 's/v//')
-                if [[ -n "$NODE_VERSION" ]]; then
-                    NODE_CMD="$node_path"
-                    log_warn "Using Node.js at $node_path (default 'node' command may be broken)"
-                    break
-                fi
-            fi
-        done
-    fi
-
-    if [[ -z "$NODE_CMD" ]]; then
-        log_error "Node.js not found or not working. Please install Node.js 18+"
-        return 1
-    fi
-
-    NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d'.' -f1)
-    if [[ "$NODE_MAJOR" -ge 18 ]]; then
-        log_success "Node.js $NODE_VERSION found"
-        return 0
-    else
-        log_error "Node.js 18+ required, found $NODE_VERSION"
-        return 1
-    fi
-}
-
-check_npm() {
-    if command -v npm &> /dev/null; then
-        NPM_VERSION=$(npm --version)
-        log_success "npm $NPM_VERSION found"
-        return 0
-    else
-        log_error "npm not found. Please install npm"
-        return 1
-    fi
-}
-
-setup_backend_venv() {
-    log_info "Checking backend Python virtual environment..."
-
-    if [[ ! -d "$SCRIPT_DIR/backend/venv" ]] || [[ ! -f "$SCRIPT_DIR/backend/venv/bin/activate" ]]; then
-        # Clean up any partial venv
-        if [[ -d "$SCRIPT_DIR/backend/venv" ]]; then
-            rm -rf "$SCRIPT_DIR/backend/venv"
-        fi
-
-        log_warn "Virtual environment not found. Creating..."
-
-        # Try to create venv
-        if ! python3 -m venv "$SCRIPT_DIR/backend/venv" 2>&1; then
-            log_error "Failed to create virtual environment."
-            log_error "On Debian/Ubuntu, install: sudo apt install python3-venv python3-full"
-            log_error "Or for Python 3.13 specifically: sudo apt install python3.13-venv"
-            return 1
-        fi
-
-        # Verify the venv was created properly
-        if [[ ! -f "$SCRIPT_DIR/backend/venv/bin/activate" ]]; then
-            log_error "Virtual environment creation incomplete - activate script missing"
-            return 1
-        fi
-
-        log_success "Virtual environment created"
-    else
-        log_success "Virtual environment exists"
-    fi
-    return 0
-}
-
-install_backend_deps() {
-    log_info "Checking backend dependencies..."
-
-    # Verify venv exists
-    if [[ ! -f "$SCRIPT_DIR/backend/venv/bin/activate" ]]; then
-        log_error "Virtual environment not found. Run setup_backend_venv first."
-        return 1
-    fi
-
-    # Activate venv and check if uvicorn is installed
-    source "$SCRIPT_DIR/backend/venv/bin/activate"
-
-    if ! python -c "import uvicorn" 2>/dev/null; then
-        log_warn "Backend dependencies not installed. Installing..."
-
-        # Upgrade pip first
-        if ! pip install --upgrade pip --quiet; then
-            log_error "Failed to upgrade pip"
-            deactivate 2>/dev/null || true
-            return 1
-        fi
-
-        # Install requirements
-        if [[ -f "$SCRIPT_DIR/backend/requirements.txt" ]]; then
-            if ! pip install -r "$SCRIPT_DIR/backend/requirements.txt"; then
-                log_error "Failed to install backend dependencies"
-                deactivate 2>/dev/null || true
-                return 1
-            fi
-            log_success "Backend dependencies installed"
-        else
-            log_error "requirements.txt not found at $SCRIPT_DIR/backend/requirements.txt"
-            deactivate 2>/dev/null || true
-            return 1
-        fi
-    else
-        log_success "Backend dependencies already installed"
-    fi
-
-    deactivate 2>/dev/null || true
-    return 0
-}
-
-setup_backend_env() {
-    log_info "Checking backend environment configuration..."
-
-    if [[ ! -f "$SCRIPT_DIR/backend/.env" ]]; then
-        if [[ -f "$SCRIPT_DIR/backend/.env.example" ]]; then
-            log_warn ".env file not found. Copying from .env.example..."
-            cp "$SCRIPT_DIR/backend/.env.example" "$SCRIPT_DIR/backend/.env"
-            log_warn "Please edit backend/.env and add your API keys (HF_TOKEN, OPENAI_API_KEY)"
-        else
-            log_error "Neither .env nor .env.example found in backend/"
-            return 1
-        fi
-    else
-        log_success "Backend .env file exists"
-    fi
-    return 0
-}
-
-install_frontend_deps() {
-    log_info "Checking frontend dependencies..."
-
-    if [[ ! -d "$SCRIPT_DIR/frontend/node_modules" ]]; then
-        log_warn "node_modules not found. Installing frontend dependencies..."
-        cd "$SCRIPT_DIR/frontend"
-        npm install
-        cd "$SCRIPT_DIR"
-        log_success "Frontend dependencies installed"
-    else
-        # Check if react-scripts is available
-        if [[ ! -f "$SCRIPT_DIR/frontend/node_modules/.bin/react-scripts" ]]; then
-            log_warn "react-scripts not found. Reinstalling frontend dependencies..."
-            cd "$SCRIPT_DIR/frontend"
-            rm -rf node_modules
-            npm install
-            cd "$SCRIPT_DIR"
-            log_success "Frontend dependencies reinstalled"
-        else
-            log_success "Frontend dependencies already installed"
-        fi
-    fi
-    return 0
-}
-
-# ============================================================================
-# Main Setup
-# ============================================================================
-
-echo ""
-echo "=============================================="
-echo "  Transcriber Application Setup & Start"
-echo "=============================================="
-echo ""
-
-# Check system prerequisites
-log_info "Checking system prerequisites..."
-check_python || exit 1
-check_node || exit 1
-check_npm || exit 1
-
-echo ""
-
-# Setup backend
-log_info "Setting up backend..."
-setup_backend_venv || exit 1
-install_backend_deps || exit 1
-setup_backend_env || exit 1
-
-echo ""
-
-# Setup frontend
-log_info "Setting up frontend..."
-install_frontend_deps || exit 1
-
-echo ""
-log_success "All dependencies are installed and ready!"
-echo ""
-
-# Exit if setup-only mode
-if [[ "$SETUP_ONLY" == true ]]; then
-    log_info "Setup complete. Use './start' to start the servers."
-    exit 0
-fi
-
-# ============================================================================
-# Start Services
-# ============================================================================
-
-set +e  # Don't exit on error during runtime
-
-# Build the LD_LIBRARY_PATH dynamically for CUDA/cuDNN support
-CUDNN_PATH="$SCRIPT_DIR/backend/venv/lib/python3.12/site-packages/nvidia/cudnn/lib"
-if [[ -d "$CUDNN_PATH" ]]; then
-    export LD_LIBRARY_PATH="$CUDNN_PATH:$LD_LIBRARY_PATH"
-    log_info "CUDA/cuDNN libraries found and added to path"
-else
-    # Try to find cudnn in other Python versions
-    for pyver in 3.13 3.12 3.11 3.10; do
-        ALT_CUDNN_PATH="$SCRIPT_DIR/backend/venv/lib/python${pyver}/site-packages/nvidia/cudnn/lib"
-        if [[ -d "$ALT_CUDNN_PATH" ]]; then
-            export LD_LIBRARY_PATH="$ALT_CUDNN_PATH:$LD_LIBRARY_PATH"
-            log_info "CUDA/cuDNN libraries found at python${pyver} path"
-            break
-        fi
-    done
+    echo "Starting with production stack (HybridRAG, WhisperX 3.3.1)..."
 fi
 
 # Start backend in background
-log_info "Starting backend server..."
-"$SCRIPT_DIR/backend/venv/bin/uvicorn" backend.main:app --host 0.0.0.0 --port 8000 --reload &
+echo "Starting backend server..."
+LD_LIBRARY_PATH=/home/ionut/16-transcripter/backend/venv/lib/python3.12/site-packages/nvidia/cudnn/lib:$LD_LIBRARY_PATH \
+  backend/venv/bin/uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload &
 BACKEND_PID=$!
 echo "Backend started (PID: $BACKEND_PID)"
 
@@ -337,18 +46,15 @@ echo "Backend started (PID: $BACKEND_PID)"
 sleep 2
 
 # Start frontend in background
-# Note: Ensure real Node.js is used instead of Bun's wrapper (causes ENAMETOOLONG errors)
-log_info "Starting frontend server..."
-cd "$SCRIPT_DIR/frontend"
-PATH="/usr/bin:/usr/local/bin:$PATH" npm start &
+echo "Starting frontend server..."
+cd frontend
+npm start &
 FRONTEND_PID=$!
-cd "$SCRIPT_DIR"
+cd ..
 echo "Frontend started (PID: $FRONTEND_PID)"
 
 echo ""
-echo "=============================================="
-echo "  Transcriber application is running!"
-echo "=============================================="
+echo "Transcriber application is running!"
 echo "Mode:     $MODE"
 echo "Backend:  http://localhost:8000"
 echo "Frontend: http://localhost:3000"
@@ -358,12 +64,12 @@ echo "Press Ctrl+C to stop both servers"
 # Function to cleanup on exit
 cleanup() {
     echo ""
-    log_info "Stopping servers..."
+    echo "Stopping servers..."
     kill $BACKEND_PID 2>/dev/null
     kill $FRONTEND_PID 2>/dev/null
     # Kill any remaining npm/node processes from this session
     pkill -P $FRONTEND_PID 2>/dev/null
-    log_success "Servers stopped."
+    echo "Servers stopped."
     exit 0
 }
 

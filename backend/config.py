@@ -155,7 +155,7 @@ class Settings(BaseSettings):
     BENCHMARK_AGREEMENT_THRESHOLD: float = 0.6  # Required agreement for reliable result
 
     model_config = ConfigDict(
-        env_file=Path(__file__).parent / ".env",
+        env_file=".env",
         case_sensitive=True,
         frozen=True  # Make settings immutable for security
     )

@@ -56,9 +56,3 @@ backend/migrations/versions/__pycache__/
 
 # Claude Code IDE cache
 .claude/
-
-# bv (beads viewer) local config and caches
-.bv/
-
-# bv (beads viewer) local config and caches
-.bv/
