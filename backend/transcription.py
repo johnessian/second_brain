@@ -4,6 +4,17 @@ import logging
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+# PyTorch 2.8+ defaults to weights_only=True for security, but pyannote-audio 3.4.0
+# checkpoints contain omegaconf objects that aren't in the default safe globals list.
+# Adding individual safe globals is insufficient (see github.com/m-bain/whisperX/issues/1304).
+# This workaround disables strict loading for trusted pyannote model checkpoints.
+_original_torch_load = torch.load
+def _torch_load_trusted(*args, **kwargs):
+    """Wrapper to load trusted model checkpoints with weights_only=False."""
+    kwargs['weights_only'] = False
+    return _original_torch_load(*args, **kwargs)
+torch.load = _torch_load_trusted
+
 from backend.config import settings
 
 # Configure logging

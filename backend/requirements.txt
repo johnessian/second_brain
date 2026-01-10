@@ -1,22 +1,25 @@
-# Phase 13 Dependency Notes:
+# Dependency Notes:
 # - wandb and nemo-toolkit REMOVED (incompatible with protobuf 6.x, not actively used)
 # - Using protobuf 6.33.1 for security (no conflicts after removal)
-# - torch upgraded to 2.9.1 (will use 2.8.0 for Option A - WhisperX 3.7.4 compatibility)
+# - PyTorch 2.8+: whisperx requires pyannote-audio<4.0.0 which needs weights_only workaround
+#   (see backend/transcription.py for torch.load monkey-patch)
+# - WhisperX installed from git main branch for latest fixes
 
 fastapi>=0.118.2
 uvicorn[standard]
-torch
+pydantic-settings
+torch>=2.8.0
 torchvision
 torchaudio
 librosa
-# Add python-dotenv
 python-dotenv
 sqlalchemy
 python-multipart
-# WhisperX, OpenAI, ChromaDB etc. will be added later
+# WhisperX from git (includes latest fixes; constrains pyannote-audio<4.0.0)
 git+https://github.com/m-bain/whisperx.git
 # Add other core AI/ML dependencies below
 openai
+yt-dlp  # For YouTube video downloading
 sentence-transformers>=2.2.0  # For generating embeddings (all-MiniLM-L6-v2)
 # Add Vector DB (e.g., chromadb) later
 # Google Drive API

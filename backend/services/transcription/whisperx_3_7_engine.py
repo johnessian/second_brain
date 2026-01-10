@@ -4,7 +4,7 @@ WhisperX 3.7.4 transcription engine (Option A - Performance Optimized).
 This is the Option A implementation with upgraded dependencies:
 - WhisperX 3.7.4
 - torch 2.8.0 + CUDA 12.8
-- pyannote.audio 3.3.2 (compatible, zero warnings)
+- pyannote.audio 3.4.0 (compatible with safe globals workaround)
 - numpy 2.0.2
 
 Expected improvements:
@@ -14,6 +14,17 @@ Expected improvements:
 """
 import logging
 import torch
+
+# PyTorch 2.8+ defaults to weights_only=True for security, but pyannote-audio 3.4.0
+# checkpoints contain omegaconf objects that aren't in the default safe globals list.
+# Adding individual safe globals is insufficient (see github.com/m-bain/whisperX/issues/1304).
+# This workaround disables strict loading for trusted pyannote model checkpoints.
+_original_torch_load = torch.load
+def _torch_load_trusted(*args, **kwargs):
+    """Wrapper to load trusted model checkpoints with weights_only=False."""
+    kwargs['weights_only'] = False
+    return _original_torch_load(*args, **kwargs)
+torch.load = _torch_load_trusted
 from pathlib import Path
 from typing import Dict, List, Optional
 from .base import (
