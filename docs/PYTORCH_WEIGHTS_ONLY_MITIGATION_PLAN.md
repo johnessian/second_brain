@@ -1,8 +1,51 @@
 # Mitigation Plan: PyTorch 2.8 weights_only Security Fix
 
 **Created:** 2026-01-10
-**Status:** In Progress
-**Previous Commit:** d45177f (substandard - to be reverted)
+**Status:** IMPLEMENTED (monitoring for deprecation)
+**Implementation Commit:** 83b2e12
+**Reverted Commit:** d45177f (substandard monkey-patch approach)
+
+---
+
+## Exit Criteria (When to Remove This Workaround)
+
+The `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD` workaround can be removed when:
+
+1. **pyannote-audio >= 4.0.0** is installed
+   - pyannote-audio 4.x has native PyTorch 2.6+ `weights_only=True` support
+   - No longer uses omegaconf types that require unsafe pickle loading
+
+2. **whisperx updates its constraint** to allow pyannote-audio >= 4.0.0
+   - Currently whisperx 3.7.4 requires `pyannote-audio>=3.3.2,<4.0.0`
+   - Monitor: https://github.com/m-bain/whisperX/issues/1304
+
+### Automatic Detection
+
+The module `backend/utils/safe_model_loading.py` includes automatic version detection:
+- On import, it checks the installed pyannote-audio version
+- If pyannote-audio >= 4.0.0 is detected, it emits a `DeprecationWarning`
+- Logs a warning with specific removal instructions
+
+### Manual Check
+
+```python
+from backend.utils.safe_model_loading import check_workaround_still_needed
+
+status = check_workaround_still_needed()
+print(f"Workaround needed: {status['needed']}")
+print(f"Reason: {status['reason']}")
+print(f"Action: {status['action']}")
+```
+
+### Removal Steps (When No Longer Needed)
+
+1. Remove `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD` from environment/start scripts
+2. Remove `from backend.utils.safe_model_loading import trusted_model_loading` imports
+3. Remove `with trusted_model_loading(...)` context managers from model loading code
+4. Update this document to mark as RESOLVED
+5. Optionally remove `backend/utils/safe_model_loading.py` entirely
+
+---
 
 ## Problem Statement
 
